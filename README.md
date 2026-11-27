@@ -35,7 +35,8 @@ El proyecto tiene dos partes separadas a propósito: **monitorizar** (solo lectu
 - **Direcciones IP**: si la VM no la informa (Guest Additions), se busca por MAC en el DHCP de VirtualBox y en la tabla ARP.
 - **Métricas en tiempo real** (cada segundo): CPU y memoria del equipo y de cada VM encendida, con gráficas con ejes y unidades.
 - **Comprobación de servicios** (SSH, RDP, DNS, LDAP, web de Wazuh…): conexión TCP o petición HTTP/HTTPS sin credenciales, solo a los puertos listados y solo a IP privadas alcanzables. Distingue «la VM está encendida» de «el servicio responde».
-- **Mapa de red** del laboratorio según los adaptadores de VirtualBox.
+- **Home Lab:** las VM por grupo, cada una con su estado y una etiqueta en palabras de hasta dónde llega (sin internet, con internet o en la red de casa) y con qué más se conecta.
+- **Red** del laboratorio según los adaptadores de VirtualBox: una columna por red con sus máquinas.
 
 ### Alertas y ayuda
 
@@ -68,7 +69,7 @@ Una zona aparte, marcada en naranja, con un **catálogo fijo de 12 acciones** (v
 
 ### Interfaz
 
-Diseño inspirado en herramientas de operaciones (Linear, Raycast, Grafana): paleta neutra con un acento, colores de estado consistentes, tema claro y oscuro, panel lateral de detalle de máquina y adaptación a móvil y teclado. `Ctrl + K` abre las **acciones rápidas** (solo navegación; nunca ejecuta acciones de Control).
+Un color fijo por red y por estado, tema claro y oscuro, panel lateral de detalle de máquina y adaptación a móvil y teclado. `Ctrl + K` abre las **acciones rápidas** (solo navegación; nunca ejecuta acciones de Control).
 
 | | |
 |---|---|
@@ -85,13 +86,15 @@ python server.py 8770          # o doble clic en iniciar.bat
 
 Abre <http://127.0.0.1:8770/index.html>.
 
+**Aplicación de escritorio:** `tools\app\construir-app.ps1` genera `NexoLab.exe`, con ventana propia (pywebview sobre WebView2). Detalles en [README-PROYECTO.md](README-PROYECTO.md).
+
 ### Probar sin tocar nada: modo simulación
 
 ```bash
 iniciar-simulacion.bat         # o: set NEXO_SIMULAR=1 && python server.py 8772
 ```
 
-En simulación la lectura de VirtualBox sigue siendo real, pero **las acciones de Control se simulan**: no cambian VirtualBox, Active Directory ni servicios. La interfaz lo muestra con el aviso «MODO SIMULACIÓN». Es la forma recomendada de conocer el panel.
+En simulación la lectura de VirtualBox sigue siendo real, pero **las acciones de Control se simulan**: no cambian VirtualBox, Active Directory ni servicios. La interfaz lo muestra con el aviso «Modo simulación». Es la forma recomendada de conocer el panel.
 
 > Si abres `index.html` con doble clic (sin servidor), el panel muestra datos de ejemplo y lo indica claramente.
 >

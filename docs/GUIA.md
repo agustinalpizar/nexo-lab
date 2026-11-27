@@ -97,7 +97,7 @@ El botón **Configurar** abre un formulario con los umbrales de alertas, el regi
   | Recursos del equipo | índigo | Memoria o CPU del PC por encima del umbral |
 
   La evidencia de cada alerta se despliega con «Ver evidencia».
-- **Mapa de red:** el equipo arriba, las redes compartidas en el centro y las VM abajo, con una línea por adaptador (gruesa si la VM está encendida). NAT se marca con una etiqueta en cada VM porque cada una tiene su propia red NAT aislada. La vista **Lista** muestra lo mismo como texto, y los nodos del mapa se abren con el teclado (Tab y Enter).
+- **Red:** la vista **Por red** muestra una columna por red, con quién puede llegar a ella y las VM conectadas con su estado. NAT aclara que cada VM tiene su propia red aislada. **Con IP y ayuda** muestra las IP y la explicación de cada tipo de adaptador. Cada máquina se abre también con el teclado (Tab y Enter).
 - **Historial filtrable** por máquina, tipo de evento y periodo.
 - **Datos disponibles:** en los detalles de cada máquina, qué datos hay, de dónde salen y cuáles faltan. Por ejemplo, el uso de memoria *dentro* del sistema invitado no está disponible, y el que se muestra es la RAM de tu PC que ocupa la VM.
 

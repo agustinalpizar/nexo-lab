@@ -69,7 +69,7 @@
     body.hidden = false;
     banner.className = 'ctl-banner ' + (d.simulado ? 'sim' : 'live');
     banner.replaceChildren(...clean([
-      d.simulado ? h('strong', null, 'MODO SIMULACIÓN: ') : h('strong', null, 'Acciones reales. '),
+      d.simulado ? h('strong', null, 'Modo simulación: ') : h('strong', null, 'Acciones reales. '),
       d.simulado ? 'las acciones se simulan y no cambian VirtualBox, Active Directory ni servicios. '
         : 'Lo que confirmes aquí cambia tu laboratorio. ',
       `Sesión local: ${d.usuario} · ${d.sesion}.`,

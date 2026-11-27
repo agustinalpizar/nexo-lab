@@ -22,7 +22,7 @@ if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) {
     if ($py) { & py -3 -m venv $venv } else { & python -m venv $venv }
 }
 $python = Join-Path $venv 'Scripts\python.exe'
-& $python -m pip install --quiet --disable-pip-version-check pyinstaller
+& $python -m pip install --quiet --disable-pip-version-check pyinstaller pywebview
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar PyInstaller' }
 
 # 2) icono (el mismo del lanzador)

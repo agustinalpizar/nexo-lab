@@ -1,8 +1,8 @@
 """Nexo Lab como aplicación de escritorio.
 
-Arranca el servidor local dentro del mismo proceso, espera a que responda y abre el panel en su propia
-ventana (Edge o Chrome en modo «app»: sin pestañas ni barra de direcciones). Al cerrar la ventana, la
-aplicación se cierra y el servidor se detiene.
+Arranca el servidor local dentro del mismo proceso y abre el panel en una ventana propia de la aplicación
+(pywebview sobre el componente WebView2 de Windows: no abre ningún navegador). Si no se puede, usa Edge o Chrome
+en modo «app» como respaldo. Al cerrar la ventana, la aplicación se cierra y el servidor se detiene.
 
 No cambia nada del panel: es el mismo server.py. Sirve igual desde el código (`python app.py`) que empaquetada
 con PyInstaller (carpeta con NexoLab.exe).
@@ -12,7 +12,9 @@ Opciones:
   --puerto N     usa otro puerto
   --sin-ventana  solo arranca el servidor (para pruebas); se detiene con Ctrl+C o cerrando el proceso
 """
+import gc
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -42,6 +44,15 @@ def responde(puerto, espera=3):
         with urllib.request.urlopen(f"http://127.0.0.1:{puerto}/api/estado", timeout=espera) as r:
             return r.status == 200
     except Exception:  # noqa: BLE001
+        return False
+
+
+def ocupado(puerto):
+    """¿Hay algo escuchando? No depende de VirtualBox: un servidor lento sigue contando como abierto."""
+    try:
+        with socket.create_connection(("127.0.0.1", puerto), timeout=1):
+            return True
+    except OSError:
         return False
 
 
@@ -84,32 +95,79 @@ def _esperar(puerto, limite=150):
 
     hilo = threading.Thread(target=sondear, daemon=True)
     hilo.start()
+    # Tcl solo admite que sus objetos se liberen en el hilo que los creó. Si los recoge el recolector de basura
+    # desde un hilo del servidor, Tcl cierra el programa entero (tcl86t.dll, 0x80000003). Por eso el recolector se
+    # pausa mientras existe la ventana y la limpieza se hace aquí mismo, en este hilo.
+    gc.disable()
     try:
-        import tkinter as tk
-        from tkinter import ttk
-        raiz = tk.Tk()
-        raiz.title(TITULO)
-        raiz.resizable(False, False)
-        raiz.attributes("-topmost", True)
-        ttk.Label(raiz, text="Iniciando Nexo Lab…\nLa primera lectura de VirtualBox puede tardar hasta 30 s.",
-                  padding=(18, 16, 18, 8)).pack()
-        barra = ttk.Progressbar(raiz, mode="indeterminate", length=380)
-        barra.pack(padx=18, pady=(0, 18))
-        barra.start(14)
-        raiz.update_idletasks()
-        w, h = raiz.winfo_reqwidth(), raiz.winfo_reqheight()
-        raiz.geometry(f"+{(raiz.winfo_screenwidth() - w) // 2}+{(raiz.winfo_screenheight() - h) // 3}")
-
-        def revisar():
-            if listo["ok"] or not hilo.is_alive():
-                raiz.destroy()
-            else:
-                raiz.after(250, revisar)
-        raiz.after(250, revisar)
-        raiz.mainloop()
+        _ventana_de_progreso(hilo, listo)
     except Exception:  # noqa: BLE001 - sin tkinter se espera sin ventana
         hilo.join(limite)
+    finally:
+        gc.collect()
+        gc.enable()
     return listo["ok"]
+
+
+def _ventana_de_progreso(hilo, listo):
+    """Ventanita «Iniciando…». Al volver de esta función ya nada apunta a sus objetos de Tk."""
+    import tkinter as tk
+    from tkinter import ttk
+    raiz = tk.Tk()
+    raiz.title(TITULO)
+    raiz.resizable(False, False)
+    raiz.attributes("-topmost", True)
+    ttk.Label(raiz, text="Iniciando Nexo Lab…\nLa primera lectura de VirtualBox puede tardar hasta 30 s.",
+              padding=(18, 16, 18, 8)).pack()
+    barra = ttk.Progressbar(raiz, mode="indeterminate", length=380)
+    barra.pack(padx=18, pady=(0, 18))
+    barra.start(14)
+    raiz.update_idletasks()
+    w, h = raiz.winfo_reqwidth(), raiz.winfo_reqheight()
+    raiz.geometry(f"+{(raiz.winfo_screenwidth() - w) // 2}+{(raiz.winfo_screenheight() - h) // 3}")
+
+    def revisar():
+        if listo["ok"] or not hilo.is_alive():
+            raiz.destroy()
+        else:
+            raiz.after(250, revisar)
+    raiz.after(250, revisar)
+    raiz.mainloop()
+
+CARGANDO = """<!doctype html><html lang="es"><meta charset="utf-8"><title>Nexo Lab</title>
+<body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;
+background:#111c23;color:#e7eff3;font:15px 'Segoe UI',sans-serif;text-align:center">
+<style>@keyframes ir{from{transform:translateX(-100%)}to{transform:translateX(350%)}}
+@media (prefers-reduced-motion:reduce){i{animation:none!important}}</style>
+<h1 style="margin:0;font:600 28px Bahnschrift,'Segoe UI',sans-serif">Nexo Lab</h1>
+<p id="m" style="margin:0;color:#a6bac5">Leyendo VirtualBox. La primera vez puede tardar hasta 30 s.</p>
+<div style="width:320px;height:4px;background:#273a46;border-radius:2px;overflow:hidden">
+<i style="display:block;width:30%;height:100%;background:#6cb6ff;animation:ir 1.4s linear infinite"></i></div>"""
+
+
+def _ventana_propia(url, puerto, limite=150):
+    """Ventana de la propia aplicación. Devuelve False si no se pudo abrir, para usar el respaldo."""
+    try:
+        import webview
+        webview.settings["ALLOW_DOWNLOADS"] = True      # «Exportar» y «Descargar .md»
+        ventana = webview.create_window(TITULO, html=CARGANDO, width=1440, height=920, min_size=(900, 600),
+                                        background_color="#111c23", text_select=True, zoomable=True, maximized=True)
+        mostrada = threading.Event()
+        ventana.events.shown += mostrada.set
+
+        def cargar():
+            fin = time.time() + limite
+            while time.time() < fin and not responde(puerto):
+                time.sleep(0.5)
+            ventana.load_url(url)
+
+        almacen = os.path.join(RAIZ, "data", "ventana")
+        os.makedirs(almacen, exist_ok=True)
+        webview.start(cargar, gui="edgechromium", private_mode=False, storage_path=almacen)
+        return mostrada.is_set()
+    except Exception as e:  # noqa: BLE001 - sin pywebview o sin WebView2 se usa Edge o Chrome
+        print(f"No se pudo abrir la ventana propia ({e}); se usa el navegador como respaldo.")
+        return False
 
 
 def _navegador():
@@ -152,18 +210,20 @@ def main():
     puerto = opc["puerto"] or (8772 if opc["simulacion"] else 8770)
     url = f"http://127.0.0.1:{puerto}/index.html"
 
-    if responde(puerto):
+    if ocupado(puerto):
         print(f"Ya hay un servidor de Nexo Lab en el puerto {puerto}: se abre su panel sin arrancar otro.")
     else:
         _arrancar_servidor(puerto, opc["simulacion"])
-        if not _esperar(puerto):
-            print("El servidor no respondió a tiempo; se abre igualmente.")
 
     if opc["sin_ventana"]:
         print("Servidor en marcha; Ctrl+C para detener.")
         while True:
             time.sleep(3600)
 
+    if _ventana_propia(url, puerto):
+        return 0
+    if not responde(puerto) and not _esperar(puerto):
+        print("El servidor no respondió a tiempo; se abre igualmente.")
     proc = _abrir_ventana(url)
     if proc is None:
         _ventana_de_respaldo(url)

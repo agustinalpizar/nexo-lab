@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#edf1f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111c23" media="(prefers-color-scheme: dark)">
   <title>Nexo Lab · Home Lab</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/styles.css?v=28">
+  <link rel="stylesheet" href="css/styles.css?v=34">
 </head>
 <body>
   <a class="skip" href="#maquinas">Saltar a las máquinas</a>
@@ -67,9 +67,11 @@
 
     <section id="resumen" aria-labelledby="t-resumen">
       <h2 id="t-resumen" class="vh">Resumen</h2>
-      <div id="hero" class="hero" role="status" aria-live="polite"></div>
+      <div class="overview">
+        <div id="hero" class="hero" role="status" aria-live="polite"></div>
+        <div id="tiles" class="tiles"></div>
+      </div>
       <div id="homelab" class="homelab"></div>
-      <div id="tiles" class="tiles"></div>
     </section>
 
     <section id="alertas" aria-labelledby="t-alertas" class="block">
@@ -115,11 +117,11 @@
         <h2 id="t-red">Red del laboratorio</h2>
         <p class="hint">Cómo está conectada cada máquina, según los adaptadores configurados en VirtualBox.</p>
         <div class="segmented view" role="group" aria-label="Vista de la red">
-          <button type="button" id="red-mapa" aria-pressed="true">Mapa</button>
-          <button type="button" id="red-lista" aria-pressed="false">Lista</button>
+          <button type="button" id="red-mapa" aria-pressed="true">Por red</button>
+          <button type="button" id="red-lista" aria-pressed="false">Con IP y ayuda</button>
         </div>
       </div>
-      <div id="mapa-red" class="netmap"></div>
+      <div id="mapa-red" class="lanes"></div>
       <div id="redes" class="networks" hidden></div>
     </section>
 
@@ -302,10 +304,10 @@
 
   <div id="aviso" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/data.js?v=27"></script>
-  <script src="js/guias.js?v=27"></script>
-  <script src="js/app.js?v=28"></script>
-  <script src="js/control.js?v=28"></script>
-  <script src="js/paleta.js?v=27"></script>
+  <script src="js/data.js?v=34"></script>
+  <script src="js/guias.js?v=34"></script>
+  <script src="js/app.js?v=34"></script>
+  <script src="js/control.js?v=34"></script>
+  <script src="js/paleta.js?v=34"></script>
 </body>
 </html>

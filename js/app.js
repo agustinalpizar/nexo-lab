@@ -390,7 +390,7 @@
     h('span', null, h('b', null, gb(m.ramGB)), ' RAM'),
     m.since && h('span', { class: 'since' }, m.stateLabel + ' ' + ago(m.since)));
 
-  const tagLine = (m) => (m.group || m.tags.length) && h('p', { class: 'tags' },
+  const tagLine = (m) => !!(m.group || m.tags.length) && h('p', { class: 'tags' },
     m.group && h('span', { class: 'tag-group' }, m.group), m.tags.map((t) => h('span', { class: 'tag' }, t)));
 
   const opener = (m) => h('button', { type: 'button', class: 'hit', 'data-open': m.id, 'aria-haspopup': 'dialog' },
@@ -407,6 +407,15 @@
     h('div', { class: 'perf-item', title: ORIGIN_CPU[m.kind] }, meter('CPU', m.cpu, cpuText(m), { id: m.id, k: 'cpu' }), sparkFor(m, 'cpu', big)),
     h('div', { class: 'perf-item', title: ORIGIN_MEM[m.kind] }, meter('Memoria', m.mem, memText(m), { id: m.id, k: 'mem' }), sparkFor(m, 'mem', big)));
 
+  // Los mismos colores de cable que en el Resumen, para reconocer cada red de un vistazo.
+  const cables = (m) => {
+    if (!isLive() || !m.nics.length) return null;
+    const mine = new Set(m.nics.map(netKey));
+    return h('ul', { class: 'cables', 'aria-label': 'Redes de ' + m.name },
+      patchNets(state.machines.filter((x) => x.kind === 'vm')).filter((n) => mine.has(n.key))
+        .map((n) => h('li', { class: n.cls }, n.name)));
+  };
+
   function card(m) {
     return h('article', { class: 'machine st-' + m.state },
       h('header', null, kindIcon(m),
@@ -415,6 +424,7 @@
       tagLine(m),
       hasUsage(m) ? perf(m) : specs(m),
       m.services.length > 0 && h('ul', { class: 'svcs', 'aria-label': 'Servicios de ' + m.name }, m.services.map((s) => svcChip(s, m))),
+      cables(m),
       h('footer', null,
         h('span', { class: 'ip mono', translate: 'no' }, ipText(m)),
         m.note ? h('span', { class: 'note' }, icon('warn'), m.note) : h('span', { class: 'more' }, 'Detalles', icon('chevron'))));
@@ -905,7 +915,9 @@
     const id = state.open;
     state.open = null;
     syncUrl();
-    const back = lastOpener && document.contains(lastOpener) ? lastOpener : document.querySelector(`.hit[data-open="${CSS.escape(id || '')}"]`);
+    // Si el redibujado reemplazó el botón de origen, se busca su sustituto en el mismo bloque (panel de conexiones o lista).
+    const cls = lastOpener && lastOpener.classList.contains('p-name') ? '.p-name' : '.hit';
+    const back = lastOpener && document.contains(lastOpener) ? lastOpener : document.querySelector(`${cls}[data-open="${CSS.escape(id || '')}"]`);
     lastOpener = null;
     if (back) back.focus();
   });
@@ -944,14 +956,14 @@
       stale: ['Sin conexión con el servicio local.', ` Se muestran los últimos datos reales, de las ${t}. (${state.error})`],
       demo: ['Modo demo.', ` No se pudo leer VirtualBox (${state.error}). Los datos son de ejemplo y no corresponden a tus máquinas.`]
     }[state.source];
-    note.replaceChildren(...clean([msg[0] && h('strong', null, msg[0]), msg[1], state.source === 'live' && UI_V !== '?' && h('span', { class: 'ui-v' }, ' Interfaz v' + UI_V + '.')]));
+    note.replaceChildren(...clean([msg[0] && h('strong', null, msg[0]), msg[1]]));
     const ua = $('ui-aviso');
     ua.hidden = !state.uiOutdated;
     if (state.uiOutdated) ua.replaceChildren(h('strong', null, 'Estás viendo una versión antigua de la interfaz.'), ` Esta página cargó la v${UI_V} y el servidor tiene la v${state.uiServer}. Pulsa Ctrl + F5 para recargarla con los cambios (por ejemplo, el botón «Guía de solución» de las alertas).`);
     $('side-demo').hidden = state.source !== 'demo';
     const conn = $('side-conn');
     if (conn) conn.replaceChildren(h('span', { class: 'dot ' + ({ live: 'ok', stale: 'warn', demo: 'err' }[state.source] || '') }),
-      { live: 'VirtualBox ' + state.vboxVersion, stale: 'Sin conexión: datos de las ' + t, demo: 'Sin conexión con VirtualBox', loading: 'Conectando…' }[state.source]);
+      { live: 'VirtualBox ' + state.vboxVersion + (UI_V !== '?' ? ', interfaz v' + UI_V : ''), stale: 'Sin conexión: datos de las ' + t, demo: 'Sin conexión con VirtualBox', loading: 'Conectando…' }[state.source]);
     document.querySelectorAll('.chip-demo').forEach((c) => { c.hidden = state.source !== 'demo'; });
     $('ultima').textContent = state.source === 'loading' ? '' :
       (state.source === 'demo' ? 'Datos de ejemplo' : 'Actualizado a las ' + t + (state.source === 'stale' ? ' · desactualizado' : ''));
@@ -960,23 +972,11 @@
   function renderSummary() {
     const count = (st) => state.machines.filter((m) => m.state === st).length;
     const host = state.machines.find((m) => m.kind === 'host');
-    const svcs = state.machines.flatMap((m) => m.services);
-    const up = svcs.filter((s) => s.status === 'up').length;
-    const checked = svcs.filter((s) => s.status === 'up' || s.status === 'down').length;
     $('tiles').replaceChildren(...clean([
-      Object.keys(STATES).map((st) =>
-        h('div', { class: 'tile t-' + st },
-          h('div', { class: 'tile-top' }, h('span', { class: 'tile-ic' }, icon(STATES[st].icon)), h('span', { class: 'tile-l' }, STATES[st].plural)),
-          h('p', { class: 'tile-n' }, count(st), h('small', null, ' de ' + state.machines.length)),
-          h('p', { class: 'tile-h' }, STATES[st].hint))),
-      h('div', { class: 'tile t-svc' + (up < checked ? ' bad' : '') },
-        h('div', { class: 'tile-top' }, h('span', { class: 'tile-ic' }, icon('pulse')), h('span', { class: 'tile-l' }, 'Servicios')),
-        h('p', { class: 'tile-n' }, up, h('small', null, ' de ' + checked + ' responden')),
-        h('p', { class: 'tile-h' }, `${svcs.length - checked} sin comprobar (máquinas apagadas o sin IP alcanzable)`)),
-      host && h('div', { class: 'tile t-usage' },
-        h('div', { class: 'tile-top' }, h('span', { class: 'tile-ic' }, icon('monitor')), h('span', { class: 'tile-l' }, 'Equipo principal')),
+      host && h('div', { class: 't-usage' },
+        h('p', { class: 'tile-l' }, 'Recursos de tu PC'),
         perf(host),
-        h('p', { class: 'tile-h' }, isLive() ? host.name + ' · datos reales' : 'Datos de ejemplo'))
+        h('p', { class: 'tile-h' }, isLive() ? host.name + ', datos reales de los últimos 60 s' : 'Datos de ejemplo'))
     ]));
 
     const problems = count('alert');
@@ -1009,10 +1009,44 @@
     return ['hl-none', types.length ? 'Otro tipo de red' : 'Sin adaptadores de red'];
   }
 
+  // Redes presentes en las VM, en orden de alcance: primero las que salen del laboratorio.
+  function patchNets(vms) {
+    const nets = new Map();
+    for (const m of vms) for (const n of m.nics) {
+      const key = netKey(n);
+      if (nets.has(key)) continue;
+      const [rank, cls, name, sub] = n.type === 'bridged' ? [0, 'cb-bridge', 'Tu casa', 'puente']
+        : n.type === 'nat' || n.type === 'natnetwork' ? [1, 'cb-nat', 'Internet', n.type === 'nat' ? 'NAT' : 'red NAT']
+        : n.type === 'hostonly' || n.type === 'hostonlynet' ? [2, 'cb-host', 'Tu PC', 'solo anfitrión']
+        : n.type === 'intnet' ? [3, '', n.target, 'red interna']
+        : [4, 'cb-int2', NIC[n.type] || n.type, 'otro tipo'];
+      nets.set(key, { key, rank, cls, name, sub });
+    }
+    const list = [...nets.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'es'));
+    list.filter((n) => !n.cls).forEach((n, i) => { n.cls = 'cb-int' + (i % 3); });
+    return list;
+  }
+  const netKey = (n) => (n.type === 'intnet' ? 'intnet|' + n.target : n.type);
+
+  // En palabras: con qué más se conecta una VM, aparte de lo que ya dice el título de su grupo.
+  function reachDetail(m, vms, outside) {
+    const parts = [];
+    if (m.nics.some((n) => n.type === 'hostonly' || n.type === 'hostonlynet')) parts.push('Conectada con tu PC');
+    for (const name of new Set(m.nics.filter((n) => n.type === 'intnet').map((n) => n.target))) {
+      const peers = vms.filter((x) => x !== m && x.nics.some((n) => n.type === 'intnet' && n.target === name)).map((x) => x.name);
+      parts.push(`Red interna ${name}: ` + (peers.length ? 'junto con ' + peers.join(', ') : 'no hay otra VM'));
+    }
+    if (parts.length) return parts.join('. ');
+    if (outside) return 'Sin otras redes';
+    return m.nics.length ? 'Otro tipo de red' : 'Sin adaptadores de red';
+  }
+
   function renderHomeLab() {
     const box = $('homelab');
     const vms = state.machines.filter((m) => m.kind === 'vm');
     if (state.source === 'loading' || !vms.length) { box.replaceChildren(); return; }
+    // Se redibuja cada 10 s: se recuerda la fila enfocada para no perder el teclado.
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.open : null;
     const groups = new Map();
     for (const m of vms) {
       const g = m.group || 'Sin grupo';
@@ -1023,27 +1057,34 @@
     // Primero los grupos con algo encendido; «Sin grupo» siempre al final.
     const sorted = [...groups].sort(([a, la], [b, lb]) =>
       (a === 'Sin grupo') - (b === 'Sin grupo') || on(lb) - on(la) || a.localeCompare(b, 'es'));
-    const reach = vms.map((m) => netReach(m)[0]);
-    const n = (cls) => reach.filter((c) => c === cls).length;
+    const kind = (m) => (!isLive() ? 'none' : ({ 'hl-home': 'home', 'hl-out': 'out' })[netReach(m)[0]] || 'in');
+    const REACH = { home: 'En tu red de casa', out: 'Con internet', in: 'Sin internet', none: 'Red no disponible en demo' };
+    const total = (k) => vms.filter((m) => kind(m) === k).length;
+
+    const vmRow = (m) => {
+      const k = kind(m);
+      const detail = isLive() ? reachDetail(m, vms, k !== 'in') : '';
+      return h('li', null,
+        h('button', { type: 'button', class: 'p-name hl-vm', 'data-open': m.id, 'aria-haspopup': 'dialog' },
+          h('span', { class: 'hl-name', translate: 'no' }, m.name), pill(m),
+          h('span', { class: 'hl-net' }, h('b', { class: 'hl-reach r-' + k }, REACH[k]),
+            detail && detail !== 'Sin otras redes' && h('span', null, detail))));
+    };
+
     box.replaceChildren(
       h('div', { class: 'section-head' },
         h('h2', null, 'Máquinas por grupo'),
         h('p', { class: 'hint' }, isLive()
-          ? `${on(vms)} de ${vms.length} VM encendidas · según sus adaptadores: ${n('hl-home')} en tu red de casa, ${n('hl-out')} con salida por NAT`
+          ? `${total('in')} sin internet, ${total('out')} con internet y ${total('home') || 'ninguna'} en tu red de casa.`
           : 'Datos de ejemplo')),
       h('div', { class: 'hl-grid' }, sorted.map(([name, list]) =>
         h('article', { class: 'hl-group' },
           h('header', null, h('h3', null, name), h('span', { class: 'hl-count' }, `${on(list)} de ${list.length} encendidas`)),
-          h('ul', null, list.map((m) => {
-            const [cls, text] = netReach(m);
-            return h('li', null,
-              h('button', { type: 'button', class: 'hl-vm', 'data-open': m.id, 'aria-haspopup': 'dialog' },
-                h('span', { class: 'hl-name', translate: 'no' }, m.name), pill(m),
-                h('span', { class: 'hl-net ' + cls }, text)));
-          })),
+          h('ul', null, list.map(vmRow)),
           h('footer', null,
             h('a', { class: 'btn', href: '#control' }, name === 'Active Directory' ? 'Cuentas de AD y control' : 'Ir a Control'))))),
-      h('p', { class: 'g-foot' }, 'Antes de usar una máquina vulnerable, revisa que no esté en puente ni con NAT. La etiqueta describe la configuración de VirtualBox, no prueba el aislamiento.'));
+      h('p', { class: 'g-foot' }, 'Antes de usar una máquina vulnerable, revisa que diga «Sin internet» y con qué más se conecta. Esto describe la configuración de VirtualBox, no prueba el aislamiento.'));
+    if (focused) box.querySelector(`.p-name[data-open="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
   function renderHero() {
@@ -1068,7 +1109,7 @@
       ]);
     hero.replaceChildren(...clean([
       h('span', { class: 'hero-ic' }, icon(ic)),
-      h('div', { class: 'hero-t' }, h('strong', null, title), facts.length > 0 && h('p', null, facts.join(' · '))),
+      h('div', { class: 'hero-t' }, h('strong', null, title), facts.length > 0 && h('ul', null, facts.map((f) => h('li', null, f)))),
       al > 0 && h('a', { class: 'btn hero-go', href: '#alertas' }, 'Ver alertas')]));
   }
 
@@ -1167,7 +1208,7 @@
   // Red: agrupa los adaptadores de VirtualBox por red y muestra quién está conectado.
   function renderNetworks() {
     const box = $('redes');
-    if (!isLive()) { box.replaceChildren(h('p', { class: 'empty' }, 'La vista de red usa los adaptadores reales de VirtualBox y no está disponible en modo demo.')); renderNetMap([], null); return; }
+    if (!isLive()) { box.replaceChildren(h('p', { class: 'empty' }, 'La vista de red usa los adaptadores reales de VirtualBox y no está disponible en modo demo.')); renderNetMap([]); return; }
     const nets = new Map();
     const host = state.machines.find((m) => m.kind === 'host');
     const sub24 = (ip) => ip.split('.').slice(0, 3).join('.');
@@ -1219,91 +1260,44 @@
       h('header', null, h('span', { class: 'net-ic' }, icon('info')), h('div', null, h('h3', null, 'Leyenda de adaptadores'), h('p', null, 'Tipos de red de VirtualBox y qué significan.'))),
       h('ul', { class: 'net-list' }, ['hostonly', 'nat', 'natnetwork', 'intnet', 'bridged'].map((t) =>
         h('li', { class: 'net-member legend-row' }, h('strong', null, NIC[t]), h('span', null, NET_HELP[t])))));
-    renderNetMap([...nets.values()], host);
+    renderNetMap([...nets.values()]);
     box.replaceChildren(...(cards.length ? [...cards, legend] : [h('p', { class: 'empty' }, 'Ninguna VM tiene adaptadores de red configurados.')]));
   }
 
-  // Diagrama: equipo arriba, redes en el centro y VM abajo, con una línea por adaptador.
-  function renderNetMap(nets, host) {
+  // Por red: una columna por cada red, con el color de su cable y las máquinas conectadas.
+  function renderNetMap(nets) {
     const box = $('mapa-red');
-    $('mapa-red').hidden = state.netView !== 'map';
+    box.hidden = state.netView !== 'map';
     $('redes').hidden = state.netView !== 'list';
     $('red-mapa').setAttribute('aria-pressed', String(state.netView === 'map'));
     $('red-lista').setAttribute('aria-pressed', String(state.netView === 'list'));
-    if (!isLive() || !nets.length) { box.replaceChildren(h('p', { class: 'empty' }, 'El mapa usa los adaptadores reales de VirtualBox y no está disponible en modo demo.')); return; }
-    const NS = (tag, attrs, ...kids) => {
-      const el = document.createElementNS(SVG, tag);
-      for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, v);
-      for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(String(k)));
-      return el;
-    };
-    const order = { hostonly: 0, hostonlynet: 0, bridged: 1, natnetwork: 2, intnet: 3, nat: 4 };
-    nets = [...nets].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
+    if (!isLive() || !nets.length) { box.replaceChildren(h('p', { class: 'empty' }, 'Las redes salen de los adaptadores reales de VirtualBox y no están disponibles en modo demo.')); return; }
     const vms = state.machines.filter((m) => m.kind === 'vm');
-    const W = Math.max(760, vms.length * 132 + 40), H = 380;
-    const hubY = 170, vmY = 300, hostY = 52;
-    const hubX = (i) => (W / (nets.length + 1)) * (i + 1);
-    const vmX = (i) => 20 + (W - 40) / vms.length * (i + 0.5);
-    const sub24 = (ip) => ip.split('.').slice(0, 3).join('.');
-    const isLocal = (ip) => state.localIps.some((l) => sub24(l) === sub24(ip));
-    const svg = NS('svg', { viewBox: `0 0 ${W} ${H}`, class: 'netmap-svg', width: W, height: H, role: 'img',
-      'aria-label': 'Mapa de red: ' + nets.map((n) => `${n.type === 'nat' ? 'NAT' : nicLabel(n)} con ${n.members.map((m) => m.name).join(', ')}`).join('; ') + '. La vista Lista muestra lo mismo como texto.' });
-    const links = NS('g', { class: 'links' });
-    svg.append(links);
-    // Equipo anfitrión, conectado a las redes que comparte con las VM.
-    const hostNode = NS('g', { class: 'node host-node', 'data-open': 'host', tabindex: 0, role: 'button', 'aria-label': `${host.name}, este equipo. Ver detalles` },
-      NS('rect', { x: W / 2 - 90, y: hostY - 24, width: 180, height: 48, rx: 12 }),
-      NS('text', { x: W / 2, y: hostY - 2, class: 'n-name' }, host.name),
-      NS('text', { x: W / 2, y: hostY + 14, class: 'n-sub' }, 'Este equipo'));
-    nets.forEach((n, i) => {
-      const x = hubX(i);
-      const reach = ['hostonly', 'hostonlynet', 'bridged'].includes(n.type);
-      if (reach || n.type === 'nat') {
-        links.append(NS('path', { d: `M${W / 2} ${hostY + 24} C ${W / 2} ${hostY + 70}, ${x} ${hubY - 70}, ${x} ${hubY - 20}`,
-          class: 'link host-link t-' + n.type + (n.type === 'nat' ? ' dashed' : '') }));
-      }
-      const label = n.type === 'nat' ? 'NAT' : nicLabel(n);
-      const sub = n.type === 'nat' ? `${n.members.length} VM, cada una aislada` : n.type === 'intnet' ? 'sin acceso desde el equipo' : (n.target || '').replace('VirtualBox ', '').slice(0, 26);
-      svg.append(NS('g', { class: 'hub t-' + n.type },
-        NS('rect', { x: x - 82, y: hubY - 20, width: 164, height: 40, rx: 20 }),
-        NS('text', { x, y: hubY - 2, class: 'h-name' }, label),
-        NS('text', { x, y: hubY + 12, class: 'h-sub' }, sub)));
-      // NAT no es una red compartida: cada VM tiene la suya. Se marca en la propia VM en vez de unirlas con líneas.
-      if (n.type === 'nat') return;
-      n.members.forEach((m) => {
-        const vx = vmX(vms.indexOf(m));
-        links.append(NS('path', { d: `M${x} ${hubY + 20} C ${x} ${hubY + 70}, ${vx} ${vmY - 80}, ${vx} ${vmY - 28}`,
-          class: 'link t-' + n.type + (m.state === 'running' ? ' live' : ' idle') }));
-      });
-    });
-    svg.append(hostNode);
-    vms.forEach((m, i) => {
-      const x = vmX(i);
-      const ip = m.ips.find(isLocal) || (m.state === 'running' ? 'IP no visible' : 'Sin IP');
-      svg.append(NS('g', { class: 'node vm-node s-' + m.state, 'data-open': m.id, tabindex: 0, role: 'button', 'aria-label': `${m.name}, ${m.stateLabel}. Ver detalles` },
-        NS('rect', { x: x - 60, y: vmY - 28, width: 120, height: 64, rx: 12 }),
-        NS('circle', { cx: x - 44, cy: vmY - 12, r: 4, class: 'st-dot' }),
-        NS('text', { x: x + 4, y: vmY - 8, class: 'n-name' }, m.name.length > 15 ? m.name.slice(0, 14) + '…' : m.name),
-        NS('text', { x, y: vmY + 10, class: 'n-sub' }, m.stateLabel),
-        NS('text', { x, y: vmY + 26, class: 'n-ip' }, ip),
-        m.nics.some((n) => n.type === 'nat') && NS('g', { class: 'nat-tag' },
-          NS('rect', { x: x + 22, y: vmY - 40, width: 34, height: 16, rx: 8 }),
-          NS('text', { x: x + 39, y: vmY - 28.5 }, 'NAT'))));
-    });
-    const legend = h('ul', { class: 'netmap-legend', 'aria-label': 'Leyenda del mapa' },
-      ['hostonly', 'nat', 'intnet'].filter((t) => nets.some((n) => n.type === t)).map((t) => t === 'nat' ? h('li', { class: 't-nat' }, h('span', { class: 'lg-tag' }, 'NAT'), 'La VM tiene salida NAT propia (no comparte red con las demás)')
-        : h('li', { class: 't-' + t }, h('span', { class: 'lg-line' }), NIC[t])),
-      h('li', { class: 'lg-live' }, h('span', { class: 'lg-line' }), 'Línea gruesa: VM encendida'),
-      h('li', null, 'Pulsa una máquina para ver sus detalles; pasa el ratón para un resumen.'));
-    box.replaceChildren(h('div', { class: 'netmap-scroll' }, svg), legend);
+    const REACH = {
+      bridged: 'Las VM aparecen en tu red de casa.',
+      nat: 'Salida a internet. Cada VM tiene su propia red NAT: no se ven entre sí por aquí.',
+      natnetwork: 'Salida a internet. Las VM de esta red se ven entre sí.',
+      hostonly: 'Solo tu PC y estas VM.',
+      hostonlynet: 'Solo tu PC y estas VM.',
+      intnet: 'Solo estas VM. Tu PC no entra.'
+    };
+    box.replaceChildren(...patchNets(vms).map((net) => {
+      const members = vms.filter((m) => m.nics.some((n) => netKey(n) === net.key));
+      const type = members[0].nics.find((n) => netKey(n) === net.key).type;
+      const on = members.filter((m) => m.state === 'running').length;
+      return h('article', { class: 'lane ' + net.cls },
+        h('header', null, h('h3', null, net.name, h('small', null, net.sub)),
+          h('p', null, REACH[type] || NET_HELP[type] || ''),
+          h('p', { class: 'lane-n' }, `${members.length} ${members.length === 1 ? 'conectada' : 'conectadas'}, ${on} ${on === 1 ? 'encendida' : 'encendidas'}`)),
+        h('ul', null, members.map((m) => h('li', null,
+          h('button', { type: 'button', class: 'lane-vm', 'data-open': m.id, 'aria-haspopup': 'dialog' },
+            h('i', { class: 'lane-dot s-' + m.state, 'aria-hidden': 'true' }),
+            h('span', { class: 'lane-name', translate: 'no' }, m.name),
+            h('span', { class: 'lane-state' }, m.stateLabel))))));
+    }));
   }
   $('red-mapa').addEventListener('click', () => { state.netView = 'map'; renderNetworks(); });
   $('red-lista').addEventListener('click', () => { state.netView = 'list'; renderNetworks(); });
-  // Los nodos del mapa son elementos SVG con role=button: Enter o Espacio los abren como un clic.
-  document.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('g[data-open]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
-  });
-
   function actRow(a, timeText) {
     return h('li', { class: 'a-' + a.type },
       h('button', { type: 'button', class: 'act-row', 'data-open': a.machine, 'aria-haspopup': 'dialog' },
@@ -1329,15 +1323,24 @@
     const filtering = histActive();
     const evs = filtering ? state.histFiltered || [] : state.events.slice(0, 40);
     $('hf-conteo').textContent = filtering ? (state.histFiltered ? `${evs.length} eventos con estos filtros` : 'Buscando…') : '';
+    const day = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
+    const hour = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
+    let lastDay = null;
+    const withDay = (a, li) => {
+      const d = day.format(a.when);
+      if (d === lastDay) return li;
+      lastDay = d;
+      return [h('li', { class: 'day' }, d.charAt(0).toUpperCase() + d.slice(1)), li];
+    };
     $('historial').replaceChildren(...(evs.length
-      ? evs.map((a) => h('li', { class: 'with-doc a-' + a.type },
+      ? evs.flatMap((a) => withDay(a, h('li', { class: 'with-doc a-' + a.type },
           a.machine
             ? h('button', { type: 'button', class: 'act-row', 'data-open': a.machine, 'aria-haspopup': 'dialog' },
                 h('span', { class: 'act-ic' }, icon(ACT[a.type][0])),
                 h('span', { class: 'act-t' }, a.text, a.duration != null && h('span', { class: 'act-sub' }, 'Estado anterior durante ' + dur(a.duration))),
-                h('time', { class: 'mono' }, fmtDate.format(a.when)), icon('chevron', 'chev'))
-            : h('div', { class: 'act-row' }, h('span', { class: 'act-ic' }, icon(ACT[a.type][0])), h('span', { class: 'act-t' }, a.text), h('time', { class: 'mono' }, fmtDate.format(a.when))),
-          docButton({ title: a.text, machine: a.machine, kind: a.kind, when: a.when, detail: a.detail })))
+                h('time', { class: 'mono' }, hour.format(a.when)), icon('chevron', 'chev'))
+            : h('div', { class: 'act-row' }, h('span', { class: 'act-ic' }, icon(ACT[a.type][0])), h('span', { class: 'act-t' }, a.text), h('time', { class: 'mono' }, hour.format(a.when))),
+          docButton({ title: a.text, machine: a.machine, kind: a.kind, when: a.when, detail: a.detail }))))
       : [h('li', { class: 'g-row empty-row' }, filtering ? 'Ningún evento coincide con los filtros.' : isLive()
           ? 'Todavía no hay cambios guardados. Aparecerán al encender, apagar o pausar una VM, o cuando cambie un servicio o una alerta.'
           : 'El historial solo funciona conectado a VirtualBox.')]));
@@ -1545,7 +1548,8 @@
   document.addEventListener('pointerover', (e) => {
     if (e.pointerType !== 'mouse' || !finePointer.matches) return;
     const a = e.target.closest('[data-open]');
-    if (!a || a.closest('dialog')) return;
+    // En el panel de conexiones no hay vista previa: taparía los cables y la fila ya abre el detalle.
+    if (!a || a.closest('dialog') || a.matches('.p-name')) return;
     if (a === peekAnchor) { clearTimeout(peekTimer); return; }
     clearTimeout(peekTimer);
     peekTimer = setTimeout(() => showPeek(a), peekAnchor ? 80 : 350);
@@ -1558,7 +1562,7 @@
   });
   document.addEventListener('focusin', (e) => {
     const a = e.target.closest && e.target.closest('[data-open]');
-    if (a && !a.closest('dialog') && a.matches(':focus-visible')) showPeek(a); else if (!a) hidePeek();
+    if (a && !a.closest('dialog') && !a.matches('.p-name') && a.matches(':focus-visible')) showPeek(a); else if (!a) hidePeek();
   });
   document.addEventListener('focusout', (e) => { if (e.target === peekAnchor) hidePeek(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !peek.hidden) hidePeek(); });
@@ -1761,11 +1765,14 @@
 
   if ('IntersectionObserver' in window) {
     const links = [...document.querySelectorAll('nav a')];
+    // Se recuerda qué secciones cruzan la franja y manda la primera: el aviso solo llega cuando algo cambia,
+    // y al cargar los datos el Resumen crece sin volver a avisar.
+    const seen = new Set();
+    const ORDER = ['resumen', 'alertas', 'maquinas', 'red', 'actividad', 'control'];
     const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        links.forEach((a) => (a.getAttribute('href') === '#' + e.target.id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-      }
+      for (const e of entries) { if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id); }
+      const now = ORDER.find((id) => seen.has(id));
+      if (now) links.forEach((a) => (a.getAttribute('href') === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
     }, { rootMargin: '-20% 0px -60% 0px' });
     ['resumen', 'alertas', 'maquinas', 'red', 'actividad', 'control'].forEach((id) => $(id) && io.observe($(id)));
   }
