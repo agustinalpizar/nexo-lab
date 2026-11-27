@@ -807,7 +807,17 @@ nav a.nav-control .ic { color: var(--orange); }
 .cables li::before { content: ""; width: 16px; height: 5px; border-radius: 3px; background: var(--cable); }
 
 /* ---------- actividad: historial por día ---------- */
-#historial > .day { padding: 10px 14px 5px; font: 600 .86rem var(--display); background: var(--grouped); }
+#historial > .day { background: var(--grouped); }
+.day-btn { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 14px; min-height: 40px; }
+.day-btn:hover { background: var(--fill); }
+.day-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.day-btn .chev { width: 14px; height: 14px; color: var(--label3); transition: rotate .12s; }
+.day-btn[aria-expanded="true"] .chev { rotate: 90deg; }
+.day-name { flex: 1; font: 600 .9rem var(--display); }
+.day-n { font-size: .75rem; color: var(--label2); }
+.fold-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px 8px; }
+.fold-more:empty { display: none; }
+.fold-more .btn { color: var(--accent); }
 #historial .doc-btn { border-color: transparent; background: transparent; padding: 0 8px; }
 #historial .doc-btn:hover { background: var(--fill); }
 #historial .doc-btn span:not(.vh) { display: none; }
@@ -820,3 +830,22 @@ nav a.nav-control .ic { color: var(--orange); }
 #ctl-mecanismos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 1px; background: var(--sep); }
 #ctl-mecanismos > li { background: var(--card); border: 0; }
 @media (max-width: 760px) { .cables { gap: 4px 10px; } }
+
+/* ---------- acciones sobre las VM, dentro del Home Lab y de la ficha ---------- */
+.vm-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 11px; }
+.vm-acts:empty { display: none; }
+.vm-acts .btn { height: 28px; padding: 0 10px; font-size: .78rem; }
+.vm-acts .btn[data-act="vm.start"], .vm-acts .btn[data-act="vm.resume"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--sep2)); color: var(--accent); }
+.vm-acts-note { font-size: .74rem; color: var(--label3); }
+.hl-group li .hl-vm { padding-bottom: 8px; }
+.d-acts { padding: 0; margin: -4px 0 16px; }
+#homelab .section-head { margin-top: 0; }
+@media (max-width: 760px), (pointer: coarse) { .vm-acts .btn { height: 40px; } }
+.more-box { margin-top: 16px; }
+.more-box summary { cursor: pointer; font: 600 .95rem var(--display); padding: 9px 12px; background: var(--card); border: 1px solid var(--sep); border-radius: var(--r-lg); }
+.more-box[open] summary { margin-bottom: 12px; }
+/* ficha: un valor largo no debe descolocar su rótulo */
+#d-cuerpo .g-row:not(.hist-row) { align-items: flex-start; }
+#d-cuerpo .data-avail .g-row, #d-cuerpo .g-row:not(.hist-row) > .g-l { flex: 0 0 auto; }
+#d-cuerpo .data-avail .g-row > .g-l { flex: 0 1 auto; }
+#d-cuerpo .g-row > .g-v { min-width: 0; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
-// Nexo Lab · sección «Control»: acciones que CAMBIAN el laboratorio.
-// Separada de app.js (lectura). Nada se ejecuta sin pasar por el servidor (catálogo fijo, ticket de un solo
+// Nexo Lab · acciones que CAMBIAN el laboratorio (en el Home Lab, la ficha de cada VM, Alertas y Actividad).
+// El código sigue separado de app.js (lectura). Nada se ejecuta sin pasar por el servidor (catálogo fijo, ticket de un solo
 // uso) y por la confirmación de esta hoja. Todo el texto que llega de datos se inserta con textContent.
 (function () {
   'use strict';
@@ -56,17 +56,20 @@
     h('span', { class: 'mech-t' }, h('strong', null, title), h('span', { class: 'mech-d' }, ok ? detail : reason)));
 
   function render() {
-    const banner = $('ctl-banner'), body = $('ctl-cuerpo');
+    const banner = $('ctl-banner');
     const d = ctl.data;
+    const parts = document.querySelectorAll('.ctl-part');
+    fillActions();
     if (!A.isLive() || !d) {
       banner.className = 'ctl-banner off';
       banner.textContent = !A.isLive()
-        ? 'Control necesita el servidor local con datos reales de VirtualBox (abre el panel con iniciar.bat). En modo demo no hay acciones.'
+        ? 'Las acciones necesitan el servidor local con datos reales de VirtualBox. En modo demo no hay acciones.'
         : (ctl.error || 'Consultando qué acciones están disponibles…');
-      body.hidden = true;
+      parts.forEach((x) => { x.hidden = true; });
+      if (!$('ctl-ad').childElementCount || !A.isLive()) { delete sigs.ad; $('ctl-ad').replaceChildren(h('p', { class: 'hint' }, banner.textContent)); }
       return;
     }
-    body.hidden = false;
+    parts.forEach((x) => { x.hidden = false; });
     banner.className = 'ctl-banner ' + (d.simulado ? 'sim' : 'live');
     banner.replaceChildren(...clean([
       d.simulado ? h('strong', null, 'Modo simulación: ') : h('strong', null, 'Acciones reales. '),
@@ -78,7 +81,6 @@
     // Solo se redibuja lo que cambió: así no se pierde lo que estás escribiendo ni el foco al actualizar.
     const a = ctl.ad, s = ctl.assist;
     put('mec', [d.ad, d.correcciones], () => renderMechanisms(d));
-    put('vms', d.vms, () => renderVms(d));
     put('ad', [d.ad, a.tipo, a.items, a.sel, a.msg, a.busy], () => renderAd(d));
     put('fix', d.fixes, () => renderFixes(d));
     put('as', [(A.state.alerts || []).map((x) => [x.key, x.text]), s.alert, s.packet && s.packet.texto, s.proposal, s.msg], () => renderAssistant(d));
@@ -105,19 +107,34 @@
     );
   }
 
-  function renderVms(d) {
-    $('ctl-vms').replaceChildren(...d.vms.map((v) => {
-      const startWhy = v.rules['vm.start'], stopWhy = v.rules['vm.shutdown'];
-      return h('li', { class: 'g-row ctl-vm' + (v.inLab ? '' : ' out') },
-        h('span', { class: 'ctl-vm-t' }, h('strong', null, v.name),
-          h('span', { class: 'ctl-sub' }, (stateText[v.state] || v.state) + (v.inLab ? '' : ' · fuera del laboratorio') + (v.busy ? ' · acción en curso' : ''))),
-        h('span', { class: 'ctl-btns' },
-          actBtn('Encender…', !startWhy, () => openAction({ action_id: 'vm.start', objetivo: { vm: v.id }, parametros: { modo: 'gui' } })),
-          actBtn('Pausar…', !v.rules['vm.pause'], () => openAction({ action_id: 'vm.pause', objetivo: { vm: v.id } })),
-          actBtn('Reanudar…', !v.rules['vm.resume'], () => openAction({ action_id: 'vm.resume', objetivo: { vm: v.id } })),
-          actBtn('Guardar estado…', !v.rules['vm.savestate'], () => openAction({ action_id: 'vm.savestate', objetivo: { vm: v.id } })),
-          actBtn('Apagar…', !stopWhy, () => openAction({ action_id: 'vm.shutdown', objetivo: { vm: v.id } }))));
-    }));
+  // Acciones de cada VM: se pintan en los huecos [data-vm-actions] del Home Lab y de la ficha.
+  // Solo aparecen las que se pueden usar ahora; todas pasan por la hoja de confirmación.
+  const VM_ACTS = [['vm.start', 'Encender'], ['vm.resume', 'Reanudar'], ['vm.pause', 'Pausar'], ['vm.savestate', 'Guardar estado'], ['vm.shutdown', 'Apagar']];
+  function fillActions() {
+    const d = A.isLive() ? ctl.data : null;
+    document.querySelectorAll('[data-vm-actions]').forEach((slot) => {
+      const v = d && d.vms.find((x) => x.id.toLowerCase() === slot.dataset.vmActions.toLowerCase());
+      const sig = v ? JSON.stringify([v.state, v.inLab, v.busy, v.rules]) : '';
+      if (slot.dataset.sig === sig) return;   // sin cambios: se conservan los botones y el foco
+      slot.dataset.sig = sig;
+      let kids = [];
+      if (v && !v.inLab) kids = [h('span', { class: 'vm-acts-note' }, 'Solo lectura: no está en control.json')];
+      else if (v && v.busy) kids = [h('span', { class: 'vm-acts-note' }, 'Acción en curso…')];
+      else if (v) {
+        kids = VM_ACTS.filter(([id]) => !v.rules[id]).map(([id, label]) => {
+          const b = actBtn(label + '…', true, () => openAction({ action_id: id, objetivo: { vm: v.id }, parametros: id === 'vm.start' ? { modo: 'gui' } : undefined }));
+          b.dataset.act = id;
+          return b;
+        });
+      }
+      slot.replaceChildren(...kids);
+    });
+    const r = A.state.refocus;
+    if (r && d) {
+      const b = document.querySelector(`#homelab [data-vm-actions="${CSS.escape(r.vm)}"] [data-act="${r.act}"]`);
+      if (b) b.focus({ preventScroll: true });
+      A.state.refocus = null;
+    }
   }
 
   // ---------- Active Directory ----------
@@ -310,7 +327,7 @@
           row('Acción', `${p.titulo} (${p.action_id})`), row('VM', p.vmName),
           Object.keys(p.parametros).length ? row('Parámetros', Object.entries(p.parametros).map(([k, v]) => `${k} = ${v}`).join(', ')) : null,
           row('Motivo según el asistente', p.motivo || '(sin motivo)')),
-        p.diagnostico_previo.length && h('div', null, h('p', { class: 'ctl-sub' }, 'Antes, el asistente sugiere comprobar:'),
+        p.diagnostico_previo.length > 0 && h('div', null, h('p', { class: 'ctl-sub' }, 'Antes, el asistente sugiere comprobar:'),
           h('ul', { class: 'plain-list' }, p.diagnostico_previo.map((x) => h('li', null, x)))),
         h('p', { class: 'ctl-sub' }, 'El asistente puede equivocarse: contrasta su propuesta con la guía de la alerta.'),
         h('div', { class: 'ctl-btns' }, actBtn('Revisar y confirmar…', true, () => openAction({
@@ -382,7 +399,7 @@
           row('Cómo se verificará', plan.verificacion),
           plan.origen === 'asistente' && row('Origen', 'Propuesta del asistente' + (plan.motivo ? ': ' + plan.motivo : ''))
         ])),
-        plan.advertencias.length && h('ul', { class: 'confirm-warns' }, plan.advertencias.map((w) => h('li', null, icon('warn'), w))),
+        plan.advertencias.length > 0 && h('ul', { class: 'confirm-warns' }, plan.advertencias.map((w) => h('li', null, icon('warn'), w))),
         typed && h('label', { class: 'typed', for: 'a-texto' }, h('span', { id: 'a-texto-h' }, `Escribe «${plan.confirmarTexto}» para confirmar:`), typed),
         h('p', { class: 'ctl-sub' }, 'Quedará registrada con tu usuario local, la hora y el resultado. ', left)),
       h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn', id: 'a-cancelar' }, 'Cancelar'), go));
@@ -464,6 +481,12 @@
   dlg.addEventListener('cancel', wipe);
   $('a-cerrar').addEventListener('click', closeDlg);
 
-  window.NEXO_CONTROL = { onData: () => refresh(false), guideBlock };
+  const adDlg = $('dlg-ad');
+  function openAd() { if (!adDlg.open) adDlg.showModal(); refresh(false); }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-ad]')) openAd(); });
+  $('ad-cerrar').addEventListener('click', () => adDlg.close());
+
+  // Las acciones se rellenan al instante con lo último leído y otra vez cuando llega la respuesta nueva.
+  window.NEXO_CONTROL = { onData: () => { fillActions(); refresh(false); }, fillActions, openAd, guideBlock };
   refresh(true);
 })();

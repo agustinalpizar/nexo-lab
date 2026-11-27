@@ -22,7 +22,7 @@ Si `VBoxManage.exe` no está en la ruta habitual, define la variable `NEXO_VBOXM
 
 **La monitorización es de solo lectura:** para leer VirtualBox, `server.py` solo ejecuta `VBoxManage list vms`, `showvminfo` y `guestproperty get`.
 
-**La sección Control sí cambia el laboratorio.** Sus acciones (encender y apagar VM, Active Directory en DC01, correcciones de servicios, asistente) se enrutan desde `server.py` hacia `control.py`. Solo existe un catálogo fijo de acciones, cada una exige confirmación con un ticket de un solo uso, un token y el mismo origen, y queda registrada en `data/acciones-auditoria.jsonl` (sin secretos). Con `NEXO_SIMULAR=1` se muestra «Modo simulación» y no se ejecuta nada real. Detalles en la sección Control, más abajo.
+**Las acciones de Control sí cambian el laboratorio.** Sus acciones (encender y apagar VM, Active Directory en DC01, correcciones de servicios, asistente) se enrutan desde `server.py` hacia `control.py`. Solo existe un catálogo fijo de acciones, cada una exige confirmación con un ticket de un solo uso, un token y el mismo origen, y queda registrada en `data/acciones-auditoria.jsonl` (sin secretos). Con `NEXO_SIMULAR=1` se muestra «Modo simulación» y no se ejecuta nada real. Detalles en «Control (acciones que cambian el laboratorio)», más abajo.
 
 Escucha solo en 127.0.0.1 y rechaza peticiones con otro nombre de host.
 
@@ -138,7 +138,7 @@ El botón **Configurar** abre un formulario con los umbrales de alertas, el regi
 
 ## Control (acciones que cambian el laboratorio)
 
-La sección **Control** es la única parte del panel que cambia algo. Está separada de la lectura: en la página va en un recuadro naranja («Zona de acciones») y en el código vive en `control.py`, `js/control.js` y `ops/`. `server.py` no ejecuta esas acciones por sí mismo: solo recibe las peticiones de Control, las valida (origen, token y ticket) y las delega en `control.py`.
+Las acciones de Control son lo único del panel que cambia algo. En la página se usan donde está cada cosa (las de VM en el Home Lab y en la ficha de la máquina; Active Directory desde su tarjeta; correcciones y asistente en Alertas; el registro en Actividad), con un aviso que indica si son reales o simuladas. En el código viven aparte, en `control.py`, `js/control.js` y `ops/`. `server.py` no ejecuta esas acciones por sí mismo: solo recibe las peticiones de Control, las valida (origen, token y ticket) y las delega en `control.py`.
 
 ### Cómo se protege
 
@@ -205,7 +205,7 @@ cmdkey /generic:NexoLab:AD /user:LAB\nexo-helpdesk /pass
 
 ### Correcciones de servicios (requieren configuración)
 
-- **Dónde aparecen:** en Control y dentro de la **Guía de solución** de la alerta correspondiente. Muestran qué detectó el panel, qué cambiaría, en qué VM y cómo se verificará.
+- **Dónde aparecen:** en Alertas → «Correcciones de servicios y asistente de diagnóstico» y dentro de la **Guía de solución** de la alerta correspondiente. Muestran qué detectó el panel, qué cambiaría, en qué VM y cómo se verificará.
 - **Reintentar comprobación:** siempre está disponible. Es solo lectura y no pide confirmación.
 - **Iniciar o reiniciar:** solo para los servicios que asocias a un puerto en `control.json` → `correcciones`. Una alerta nunca ejecuta nada por sí sola.
 - **DC01 (WinRM).**
@@ -273,7 +273,7 @@ control.py        Acciones de Control: catálogo, validación, confirmación, au
 control.json      Máquinas del laboratorio, AD y servicios corregibles (sin secretos)
 ops/ad.ps1        Operaciones de Active Directory (LDAP cifrado)
 ops/winsvc.ps1    Iniciar o reiniciar un servicio de Windows por WinRM
-js/control.js     Interfaz de la sección Control
+js/control.js     Interfaz de las acciones
 js/paleta.js      Acciones rápidas (Ctrl + K): solo navegación
 tests/            Pruebas de Control: python -m unittest tests.test_control
 servicios.json    Grupos, etiquetas, servicios esperados (tcp/http/https) y umbrales de alertas

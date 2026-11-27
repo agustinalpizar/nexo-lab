@@ -19,8 +19,8 @@
     const st = A.state;
     const out = [];
     const sec = (group, ic, title, desc, run, dot) => out.push({ group, ic, title, desc, run, dot, key: norm(title + ' ' + (desc || '') + ' ' + group) });
-    for (const [id, label] of [['resumen', 'Resumen'], ['alertas', 'Alertas de salud'], ['maquinas', 'Máquinas'], ['red', 'Red del laboratorio'], ['actividad', 'Actividad e historial'], ['control', 'Control']]) {
-      if ($(id)) sec('Ir a', 'chevron', label, id === 'control' ? 'acciones que cambian el laboratorio' : 'sección', go(id));
+    for (const [id, label] of [['resumen', 'Resumen'], ['alertas', 'Alertas de salud'], ['maquinas', 'Máquinas'], ['red', 'Red del laboratorio'], ['actividad', 'Actividad e historial']]) {
+      if ($(id)) sec('Ir a', 'chevron', label, 'sección', go(id));
     }
     for (const a of st.alerts || []) {
       const info = A.alertInfo(a);

@@ -1,6 +1,6 @@
 # Nexo Lab
 
-Panel local para **ver y operar un laboratorio de máquinas virtuales de VirtualBox en Windows**: estado real de cada VM, comprobación de servicios, alertas con guías de diagnóstico, historial persistente y una sección de **Control** con acciones confirmadas y auditadas.
+Panel local para **ver y operar un laboratorio de máquinas virtuales de VirtualBox en Windows**: estado real de cada VM, comprobación de servicios, alertas con guías de diagnóstico, historial persistente y acciones sobre el laboratorio, confirmadas y auditadas.
 
 Lo construyó una persona que se forma en redes y ciberseguridad y tiene varias VM para practicar (controlador de dominio, servidor Wazuh, Kali, entre otras). Antes tenía que revisar VirtualBox, los servicios y los registros por separado; Nexo Lab los reúne en un solo lugar. **No es un producto:** es una herramienta de práctica, hecha con cuidado y con sus límites a la vista (ver [Estado y límites](#estado-y-límites)).
 
@@ -60,7 +60,7 @@ El proyecto tiene dos partes separadas a propósito: **monitorizar** (solo lectu
 
 ### Control · cambia el laboratorio
 
-Una zona aparte, marcada en naranja, con un **catálogo fijo de 12 acciones** (ver [la tabla](#catálogo-de-acciones-de-control)):
+Las acciones se usan donde está cada cosa: las de cada VM en el Home Lab y en su ficha, las cuentas de Active Directory en una ventana desde su tarjeta, las correcciones y el asistente en Alertas, y el registro en Actividad. Un aviso indica si son reales o simuladas, y todas pasan por la misma confirmación. Hay un **catálogo fijo de 12 acciones** (ver [la tabla](#catálogo-de-acciones-de-control)):
 
 - Encender, pausar, reanudar, **guardar el estado** y apagar VM. El apagado es siempre normal (ACPI), nunca forzado, y el panel verifica el estado final en VirtualBox.
 - Active Directory en el controlador de dominio: consultar, desbloquear, habilitar, deshabilitar y restablecer con contraseña temporal.
@@ -239,7 +239,7 @@ El reparto fue deliberado: la persona define el problema y las reglas de segurid
 index.html             Página
 css/styles.css         Estilos (claro y oscuro)
 js/app.js              Interfaz y lectura de /api/estado
-js/control.js          Interfaz de la sección Control
+js/control.js          Interfaz de las acciones
 js/guias.js            Guías de solución por tipo de alerta
 js/paleta.js           Acciones rápidas (Ctrl + K): solo navegación
 js/data.js             Datos de ejemplo (modo demo)

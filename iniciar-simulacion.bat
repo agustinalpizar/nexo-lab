@@ -22,4 +22,4 @@ if %intentos% GEQ 20 goto :listo
 goto :esperar
 :listo
 start "" http://127.0.0.1:8772/index.html
-echo Listo. Debe verse el aviso "MODO SIMULACION" en la seccion Control.
+echo Listo. Debe verse el aviso "Modo simulacion" sobre el Home Lab.

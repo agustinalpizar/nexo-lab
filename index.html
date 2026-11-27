@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#111c23" media="(prefers-color-scheme: dark)">
   <title>Nexo Lab · Home Lab</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/styles.css?v=34">
+  <link rel="stylesheet" href="css/styles.css?v=38">
 </head>
 <body>
   <a class="skip" href="#maquinas">Saltar a las máquinas</a>
@@ -27,8 +27,6 @@
       <a href="#maquinas" data-icon="server"><span class="nav-l">Máquinas</span></a>
       <a href="#red" data-icon="net"><span class="nav-l">Red</span></a>
       <a href="#actividad" data-icon="clock"><span class="nav-l">Actividad</span></a>
-      <p class="nav-sec" aria-hidden="true">Operaciones</p>
-      <a href="#control" data-icon="power" class="nav-control"><span class="nav-l">Control</span></a>
     </nav>
     <div class="side-foot">
       <p class="side-demo" id="side-demo" hidden><span class="side-demo-t">Modo demo</span><span class="side-demo-d">Datos de ejemplo</span></p>
@@ -71,6 +69,7 @@
         <div id="hero" class="hero" role="status" aria-live="polite"></div>
         <div id="tiles" class="tiles"></div>
       </div>
+      <p class="ctl-banner" id="ctl-banner" role="status"></p>
       <div id="homelab" class="homelab"></div>
     </section>
 
@@ -81,6 +80,14 @@
       </div>
       <ul id="lista-alertas" class="group alerts"></ul>
       <p class="g-foot" id="umbrales"></p>
+      <details class="more-box ctl-part" hidden>
+        <summary>Correcciones de servicios y asistente de diagnóstico</summary>
+        <h3 class="g-title">Correcciones de servicios</h3>
+        <p class="hint ctl-hint">Solo acciones predefinidas en <code>control.json</code> para alertas activas. La guía de cada alerta indica cuándo tiene sentido usarlas.</p>
+        <ul class="group" id="ctl-fixes"></ul>
+        <h3 class="g-title">Asistente de diagnóstico (Hermes u OpenCode)</h3>
+        <div id="ctl-asistente"></div>
+      </details>
     </section>
 
     <section id="maquinas" aria-labelledby="t-maq" class="block">
@@ -152,33 +159,19 @@
           <ol id="act" class="group activity"></ol>
         </div>
       </div>
-      <h3 class="g-title">Leyenda</h3>
-      <ul class="group legend" id="leyenda"></ul>
-    </section>
-
-    <section id="control" aria-labelledby="t-control" class="block control-zone">
-      <div class="section-head">
-        <h2 id="t-control">Control</h2>
-        <p class="hint">Aquí sí se <strong>cambian</strong> cosas: encender o apagar VM, cuentas de Active Directory y servicios. Cada acción se confirma antes de ejecutarse y queda registrada. El resto del panel solo lee.</p>
-      </div>
-      <p class="ctl-banner" id="ctl-banner" role="status"></p>
-      <div id="ctl-cuerpo">
-        <h3 class="g-title first">Qué puede hacer el panel ahora</h3>
-        <ul class="group" id="ctl-mecanismos"></ul>
-        <h3 class="g-title">Máquinas virtuales</h3>
-        <p class="hint ctl-hint">Encendido y apagado normal (como pulsar el botón de encendido). Nunca se fuerza el apagado.</p>
-        <ul class="group" id="ctl-vms"></ul>
-        <h3 class="g-title">Active Directory</h3>
-        <div id="ctl-ad"></div>
-        <h3 class="g-title">Correcciones de servicios</h3>
-        <p class="hint ctl-hint">Solo acciones predefinidas en <code>control.json</code> para alertas activas. La guía de cada alerta indica cuándo tiene sentido usarlas.</p>
-        <ul class="group" id="ctl-fixes"></ul>
-        <h3 class="g-title">Asistente de diagnóstico (Hermes u OpenCode)</h3>
-        <div id="ctl-asistente"></div>
-        <h3 class="g-title">Registro de acciones</h3>
+      <details class="more-box ctl-part" hidden>
+        <summary>Registro de acciones</summary>
         <p class="hint ctl-hint" id="ctl-registro-hint"></p>
         <ol class="group activity" id="ctl-registro"></ol>
-      </div>
+      </details>
+      <details class="more-box ctl-part" hidden>
+        <summary>Qué puede hacer el panel ahora</summary>
+        <ul class="group" id="ctl-mecanismos"></ul>
+      </details>
+      <details class="more-box">
+        <summary>Leyenda: qué significa cada color e icono</summary>
+        <ul class="group legend" id="leyenda"></ul>
+      </details>
     </section>
   </main>
 
@@ -283,6 +276,14 @@
     </div>
   </dialog>
 
+  <dialog id="dlg-ad" class="sheet wide" aria-labelledby="ad-titulo">
+    <div class="sheet-bar">
+      <h2 id="ad-titulo" class="sheet-title">Cuentas de Active Directory</h2>
+      <button type="button" class="btn plain" id="ad-cerrar">Cerrar</button>
+    </div>
+    <div class="sheet-body"><div id="ctl-ad"></div></div>
+  </dialog>
+
   <dialog id="dlg-accion" class="sheet" aria-labelledby="a-titulo">
     <div class="sheet-bar">
       <h2 id="a-titulo" class="sheet-title">Confirmar acción</h2>
@@ -304,10 +305,10 @@
 
   <div id="aviso" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/data.js?v=34"></script>
-  <script src="js/guias.js?v=34"></script>
-  <script src="js/app.js?v=34"></script>
-  <script src="js/control.js?v=34"></script>
-  <script src="js/paleta.js?v=34"></script>
+  <script src="js/data.js?v=38"></script>
+  <script src="js/guias.js?v=38"></script>
+  <script src="js/app.js?v=38"></script>
+  <script src="js/control.js?v=38"></script>
+  <script src="js/paleta.js?v=38"></script>
 </body>
 </html>

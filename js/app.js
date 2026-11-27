@@ -195,7 +195,7 @@
   }
 
   // Historial guardado por server.py en SQLite (datos/nexo-historial.db).
-  const vbLabel = (raw) => (raw ? (VBOX_STATES[raw] || [null, raw])[1] : '?');
+  const vbLabel = (raw) => (raw === 'unknown' ? 'sin lectura de VirtualBox' : raw ? (VBOX_STATES[raw] || [null, raw])[1] : '?');
   const svcLabel = (st) => (SVC[st] ? SVC[st].label : st || '?');
   function fromEvents(events) {
     return (events || []).map((e) => {
@@ -801,6 +801,7 @@
     return clean([
       h('div', { class: 'd-head' }, kindIcon(m, true),
         h('div', null, h('h2', { id: 'd-titulo' }, m.name), h('p', null, m.os)), pill(m)),
+      m.kind === 'vm' && h('div', { class: 'vm-acts d-acts', 'data-vm-actions': m.id, role: 'group', 'aria-label': 'Acciones de ' + m.name }),
       m.note && h('p', { class: 'callout' }, icon('warn'), m.note),
       alerts.map((a) => h('div', { class: 'callout with-doc' }, icon('warn'), h('span', null, a.text),
         h('button', { type: 'button', class: 'guide-btn', 'data-guide': a.key, 'aria-haspopup': 'dialog' }, icon('book'), 'Guía'),
@@ -871,7 +872,7 @@
           h('span', { class: 'g-l' }, icon(ok ? 'check' : 'minus', 'avail-ic'), label), h('span', { class: 'g-v' }, text))))],
 
       h('p', { class: 'sheet-foot' }, live
-        ? `Leído de VirtualBox a las ${fmtTime.format(state.fetchedAt)}. Este panel solo lee: no puede encender, pausar, apagar ni modificar máquinas.`
+        ? `Leído de VirtualBox a las ${fmtTime.format(state.fetchedAt)}. Las acciones sobre la máquina se confirman una a una antes de ejecutarse.`
         : 'Datos de demostración. Este panel solo muestra información: no puede encender, apagar ni modificar máquinas.')
     ]);
   }
@@ -908,6 +909,7 @@
     sheet.querySelector('.sheet-demo').hidden = isLive();
     if (!sheet.open) { sheet.showModal(); $('d-cuerpo').scrollTop = 0; }
     if (isLive()) loadTrend(m);
+    if (window.NEXO_CONTROL) window.NEXO_CONTROL.fillActions();
     syncUrl();
   }
 
@@ -952,7 +954,7 @@
     const t = state.fetchedAt ? fmtTime.format(state.fetchedAt) : '';
     const msg = {
       loading: [null, 'Leyendo VirtualBox y comprobando servicios…'],
-      live: ['Conectado a VirtualBox ' + state.vboxVersion + '.', ' Los datos se leen en solo lectura y se actualizan cada 10 segundos; las acciones están en Control.'],
+      live: ['Conectado a VirtualBox ' + state.vboxVersion + '.', ' Los datos se actualizan cada 10 segundos; las acciones de cada máquina piden confirmación.'],
       stale: ['Sin conexión con el servicio local.', ` Se muestran los últimos datos reales, de las ${t}. (${state.error})`],
       demo: ['Modo demo.', ` No se pudo leer VirtualBox (${state.error}). Los datos son de ejemplo y no corresponden a tus máquinas.`]
     }[state.source];
@@ -1047,6 +1049,9 @@
     if (state.source === 'loading' || !vms.length) { box.replaceChildren(); return; }
     // Se redibuja cada 10 s: se recuerda la fila enfocada para no perder el teclado.
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.open : null;
+    // Si el foco estaba en una acción, control.js lo repone al rellenarlas.
+    const act = box.contains(document.activeElement) && document.activeElement.dataset.act;
+    if (act) state.refocus = { vm: document.activeElement.closest('[data-vm-actions]').dataset.vmActions, act };
     const groups = new Map();
     for (const m of vms) {
       const g = m.group || 'Sin grupo';
@@ -1068,7 +1073,8 @@
         h('button', { type: 'button', class: 'p-name hl-vm', 'data-open': m.id, 'aria-haspopup': 'dialog' },
           h('span', { class: 'hl-name', translate: 'no' }, m.name), pill(m),
           h('span', { class: 'hl-net' }, h('b', { class: 'hl-reach r-' + k }, REACH[k]),
-            detail && detail !== 'Sin otras redes' && h('span', null, detail))));
+            detail && detail !== 'Sin otras redes' && h('span', null, detail))),
+        h('div', { class: 'vm-acts', 'data-vm-actions': m.id, role: 'group', 'aria-label': 'Acciones de ' + m.name }));
     };
 
     box.replaceChildren(
@@ -1081,8 +1087,8 @@
         h('article', { class: 'hl-group' },
           h('header', null, h('h3', null, name), h('span', { class: 'hl-count' }, `${on(list)} de ${list.length} encendidas`)),
           h('ul', null, list.map(vmRow)),
-          h('footer', null,
-            h('a', { class: 'btn', href: '#control' }, name === 'Active Directory' ? 'Cuentas de AD y control' : 'Ir a Control'))))),
+          name === 'Active Directory' && h('footer', null,
+            h('button', { type: 'button', class: 'btn', 'data-ad': '', 'aria-haspopup': 'dialog' }, 'Cuentas de Active Directory'))))),
       h('p', { class: 'g-foot' }, 'Antes de usar una máquina vulnerable, revisa que diga «Sin internet» y con qué más se conecta. Esto describe la configuración de VirtualBox, no prueba el aislamiento.'));
     if (focused) box.querySelector(`.p-name[data-open="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
@@ -1308,42 +1314,81 @@
         icon('chevron', 'chev')));
   }
 
+  const FIRST = 5, STEP = 20;
+  const listView = { open: new Map(), shown: new Map(), allChanges: false };
+  // Botón de una lista plegable: cambia lo que se ve, redibuja y conserva el foco.
+  function foldButton(key, attrs, onClick, ...kids) {
+    const b = h('button', { type: 'button', 'data-fold': key, ...attrs }, ...kids);
+    b.addEventListener('click', () => {
+      onClick();
+      renderActivity();
+      // Si el botón desaparece («Ver más» al llegar al final), el foco pasa a «Ver menos».
+      const find = (k) => document.querySelector(`[data-fold="${CSS.escape(k)}"]`);
+      (find(key) || find(key.replace(/^more:/, 'less:')))?.focus({ preventScroll: true });
+    });
+    return b;
+  }
+  const moreRow = (...btns) => h('li', { class: 'fold-more' }, btns);
+
   function renderActivity() {
+    const focused = document.activeElement && document.activeElement.dataset.fold;
     const hi = state.histInfo;
     $('hist-foot').textContent = isLive()
       ? `Lo registra server.py cada ${state.ajustes.intervaloRegistroSegundos || 30} s mientras está abierto (aunque cierres el panel) en ${hi ? hi.file : 'data/nexo-historial.db'}. Solo guarda cuando algo cambia. Los periodos con el servidor cerrado aparecen como «Sin datos»: no se sabe qué pasó en ellos. Se conserva ${state.ajustes.diasRetencion || 30} días (diasRetencion en servicios.json).`
       : 'El historial guardado solo está disponible conectado a VirtualBox.';
-    $('act').replaceChildren(...(state.vboxActivity.length
-      ? state.vboxActivity.map((a) => actRow(a, a.when ? fmtDate.format(a.when) : a.time))
-      : [h('li', { class: 'g-row empty-row' }, 'Sin actividad registrada')]));
+    const changes = state.vboxActivity;
+    $('act').replaceChildren(...clean([changes.length
+      ? changes.slice(0, listView.allChanges ? changes.length : FIRST).map((a) => actRow(a, a.when ? fmtDate.format(a.when) : a.time))
+      : h('li', { class: 'g-row empty-row' }, 'Sin actividad registrada'),
+      changes.length > FIRST && moreRow(foldButton('changes', { class: 'btn plain', 'aria-expanded': String(listView.allChanges) },
+        () => { listView.allChanges = !listView.allChanges; }, listView.allChanges ? 'Ver menos' : `Ver las ${changes.length}`))]));
     if (hi && hi.error) {
       $('historial').replaceChildren(h('li', { class: 'g-row hist-error' }, h('span', { class: 'g-l' }, h('span', { class: 'act-ic warn' }, icon('warn')), hi.error)));
       return;
     }
     const filtering = histActive();
-    const evs = filtering ? state.histFiltered || [] : state.events.slice(0, 40);
+    const evs = filtering ? state.histFiltered || [] : state.events;
     $('hf-conteo').textContent = filtering ? (state.histFiltered ? `${evs.length} eventos con estos filtros` : 'Buscando…') : '';
     const day = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
     const hour = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
-    let lastDay = null;
-    const withDay = (a, li) => {
+    const eventRow = (a) => h('li', { class: 'with-doc a-' + a.type },
+      a.machine
+        ? h('button', { type: 'button', class: 'act-row', 'data-open': a.machine, 'aria-haspopup': 'dialog' },
+            h('span', { class: 'act-ic' }, icon(ACT[a.type][0])),
+            h('span', { class: 'act-t' }, a.text, a.duration != null && h('span', { class: 'act-sub' }, 'Estado anterior durante ' + dur(a.duration))),
+            h('time', { class: 'mono' }, hour.format(a.when)), icon('chevron', 'chev'))
+        : h('div', { class: 'act-row' }, h('span', { class: 'act-ic' }, icon(ACT[a.type][0])), h('span', { class: 'act-t' }, a.text), h('time', { class: 'mono' }, hour.format(a.when))),
+      docButton({ title: a.text, machine: a.machine, kind: a.kind, when: a.when, detail: a.detail }));
+    const days = new Map();
+    for (const a of evs) {
       const d = day.format(a.when);
-      if (d === lastDay) return li;
-      lastDay = d;
-      return [h('li', { class: 'day' }, d.charAt(0).toUpperCase() + d.slice(1)), li];
-    };
+      if (!days.has(d)) days.set(d, []);
+      days.get(d).push(a);
+    }
+    // Cada día se pliega. De entrada solo se abre el más reciente, con sus primeros eventos.
+    const blocks = [...days].map(([d, list], i) => {
+      const open = listView.open.has(d) ? listView.open.get(d) : i === 0;
+      const shown = Math.min(listView.shown.get(d) || FIRST, list.length);
+      const rest = list.length - shown;
+      return [
+        h('li', { class: 'day' }, foldButton('day:' + d, { class: 'day-btn', 'aria-expanded': String(open) },
+          () => { listView.open.set(d, !open); }, icon('chevron', 'chev'),
+          h('span', { class: 'day-name' }, d.charAt(0).toUpperCase() + d.slice(1)),
+          h('span', { class: 'day-n' }, `${list.length} ${list.length === 1 ? 'evento' : 'eventos'}`))),
+        open && list.slice(0, shown).map(eventRow),
+        open && list.length > FIRST && moreRow(
+          rest > 0 && foldButton('more:' + d, { class: 'btn plain' }, () => { listView.shown.set(d, shown + STEP); },
+            rest > STEP ? `Ver ${STEP} más (quedan ${rest})` : `Ver ${rest} más`),
+          shown > FIRST && foldButton('less:' + d, { class: 'btn plain' }, () => { listView.shown.delete(d); }, 'Ver menos'))
+      ];
+    });
     $('historial').replaceChildren(...(evs.length
-      ? evs.flatMap((a) => withDay(a, h('li', { class: 'with-doc a-' + a.type },
-          a.machine
-            ? h('button', { type: 'button', class: 'act-row', 'data-open': a.machine, 'aria-haspopup': 'dialog' },
-                h('span', { class: 'act-ic' }, icon(ACT[a.type][0])),
-                h('span', { class: 'act-t' }, a.text, a.duration != null && h('span', { class: 'act-sub' }, 'Estado anterior durante ' + dur(a.duration))),
-                h('time', { class: 'mono' }, hour.format(a.when)), icon('chevron', 'chev'))
-            : h('div', { class: 'act-row' }, h('span', { class: 'act-ic' }, icon(ACT[a.type][0])), h('span', { class: 'act-t' }, a.text), h('time', { class: 'mono' }, hour.format(a.when))),
-          docButton({ title: a.text, machine: a.machine, kind: a.kind, when: a.when, detail: a.detail }))))
+      ? clean(blocks)
       : [h('li', { class: 'g-row empty-row' }, filtering ? 'Ningún evento coincide con los filtros.' : isLive()
           ? 'Todavía no hay cambios guardados. Aparecerán al encender, apagar o pausar una VM, o cuando cambie un servicio o una alerta.'
           : 'El historial solo funciona conectado a VirtualBox.')]));
+    // Tras el redibujado periódico se repone el foco del botón de plegado.
+    if (focused && document.activeElement === document.body) document.querySelector(`[data-fold="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
   const histActive = () => !!(state.hist.maquina || state.hist.tipo || state.hist.horas);
@@ -1768,16 +1813,16 @@
     // Se recuerda qué secciones cruzan la franja y manda la primera: el aviso solo llega cuando algo cambia,
     // y al cargar los datos el Resumen crece sin volver a avisar.
     const seen = new Set();
-    const ORDER = ['resumen', 'alertas', 'maquinas', 'red', 'actividad', 'control'];
+    const ORDER = ['resumen', 'alertas', 'maquinas', 'red', 'actividad'];
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) { if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id); }
       const now = ORDER.find((id) => seen.has(id));
       if (now) links.forEach((a) => (a.getAttribute('href') === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
     }, { rootMargin: '-20% 0px -60% 0px' });
-    ['resumen', 'alertas', 'maquinas', 'red', 'actividad', 'control'].forEach((id) => $(id) && io.observe($(id)));
+    ORDER.forEach((id) => $(id) && io.observe($(id)));
   }
 
-  // Utilidades que usa js/control.js (sección «Control», separada de la lectura).
+  // Utilidades que usa js/control.js (las acciones viven aparte del código de lectura).
   window.NEXO_APP = { h, icon, clean, toast, state, isLive, fmtTime, fmtFull, reload: (force) => load(false, force),
     closeGuide: () => guideDlg.open && guideDlg.close(), openDetail: (id) => openDetail(id), openGuide: (key) => openGuide(key),
     setView: (v) => setView(v), alertInfo: (a) => ({ ...(ALERT_CAT[a.cat] || ALERT_CAT.config), sevLabel: SEV[(ALERT_CAT[a.cat] || ALERT_CAT.config).sev] }) };
