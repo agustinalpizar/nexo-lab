@@ -5,13 +5,13 @@
     "activeDirectory: dónde está el controlador de dominio y qué credencial de Windows usar. ouPermitidas limita los cambios (desbloquear, habilitar, deshabilitar, restablecer) a cuentas dentro de esas OU; si está vacía, solo se permite consultar.",
     "correcciones: por VM, qué servicio corresponde a cada puerto comprobado y cómo se puede iniciar o reiniciar. Solo se pueden tocar los servicios listados aquí. Este catálogo lo editas tú; ni el panel ni un asistente pueden cambiarlo."
   ],
-  "maquinas": ["DC01", "PC01", "wazuh-server", "SecSrv01", "SecSrv01-desatendida", "Kali", "GNS3 VM"],
+  "maquinas": ["DC01", "PC01", "wazuh-server", "SecSrv01", "SecSrv01-desatendida", "Kali", "GNS3 VM", "Active Directory/SRV01", "CLI01", "kali-linux-2026.3-virtualbox-amd64"],
   "activeDirectory": {
-    "vm": "DC01",
-    "servidor": null,
+    "vm": "Active Directory/SRV01",
+    "servidor": "127.0.0.1",
     "_servidor": "null = usar la IP de DC01 que detecta el panel. Puedes fijar una IP o nombre, por ejemplo \"192.168.56.10\".",
     "credencial": "NexoLab:AD",
-    "ouPermitidas": []
+    "ouPermitidas": ["OU=Usuarios,OU=Lab,DC=lab,DC=local"]
   },
   "correcciones": {
     "DC01": {

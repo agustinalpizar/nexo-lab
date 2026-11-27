@@ -97,6 +97,34 @@ En simulación la lectura de VirtualBox sigue siendo real, pero **las acciones d
 >
 > Un servidor recién arrancado tarda hasta unos 25 s en la primera lectura; si ves «Modo demo», espera y recarga con `Ctrl + F5`. `iniciar.bat` no reinicia un servidor que ya está en el puerto 8770: ciérralo antes si quieres cargar código nuevo.
 
+### Aplicación de escritorio (`NexoLab.exe`)
+
+Nexo Lab se puede empaquetar como una **aplicación de Windows con su propia ventana**: una carpeta con `NexoLab.exe`, sin necesidad de tener Python ni este proyecto delante.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\app\construir-app.ps1     # genera ..\Nexo-Lab-App\
+```
+
+- Doble clic en `NexoLab.exe`: arranca el servidor **dentro del mismo proceso**, espera a que responda (con una ventana de progreso) y abre el panel en una ventana propia (Edge o Chrome en modo app, sin pestañas ni barra de direcciones). **Al cerrar la ventana, la app se detiene.**
+- `--simulacion` abre en modo simulación (puerto 8772); `--puerto N` usa otro puerto; `--sin-ventana` solo arranca el servidor.
+- Si ya hay un servidor de Nexo Lab en ese puerto, la app **se engancha a él** en vez de arrancar otro, y no lo apaga al cerrarse.
+- Junto al `.exe` van `index.html`, `css/`, `js/`, `ops/`, la configuración y `data/` (historial y registro). Esos datos son **una copia** tomada al construirla: la app y el proyecto tienen historiales separados a partir de ese momento.
+- `app.py` es el punto de entrada; `server.py` y `control.py` son los mismos del panel (solo cambia dónde está `ROOT` cuando están empaquetados).
+- La construcción usa PyInstaller en un entorno aislado (`%LOCALAPPDATA%\NexoLab-build`); no instala nada en tu Python.
+
+### Lanzador ligero (alternativa)
+
+`tools/launcher/` contiene un lanzador nativo (C#, sin dependencias) que arranca el servidor en segundo plano, espera a que responda y abre el panel:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\launcher\compilar.ps1     # genera "Nexo Lab.exe" en el Escritorio
+```
+
+- **`Nexo Lab.exe`**: arranca (o reutiliza) el servidor en el puerto 8770 y abre el panel. Si el código es más nuevo que el servidor que ya corre, **lo reinicia solo** (evita la trampa de un servidor viejo).
+- **`/simulacion`**: modo simulación en el puerto 8772. **`/detener`**: detiene el servidor. **`/reiniciar`**: fuerza el reinicio.
+- Busca la carpeta del proyecto junto al `.exe` (o un nivel dentro); si la moviste a otra parte, crea `nexo-lab.ruta` con la ruta completa.
+- Usa el compilador de C# que ya trae Windows; no necesita instalar nada. No toca VirtualBox: solo inicia el panel.
+
 ## Arquitectura
 
 ```
@@ -199,7 +227,7 @@ python -m unittest discover -s tests
 Dicho con honestidad:
 
 - **Probado con VirtualBox real** (según el registro de auditoría): lectura de estados, encender, pausar y guardar estado. **Reanudar y apagar** solo se probaron en simulación.
-- **Sin probar contra un dominio real:** las acciones de Active Directory, WinRM y SSH están implementadas y cubiertas con simulación, pero faltan credenciales y una cuenta de laboratorio sin importancia para la primera prueba. Úsalas primero con una cuenta sin importancia.
+- **Active Directory probado en parte (lab.local, 27/11/2026):** conexión, búsqueda, detalle, y deshabilitar y habilitar una cuenta de laboratorio. Desbloquear y restablecer contraseña aún no se han probado. WinRM y SSH siguen sin probar en real. Usa una cuenta de laboratorio sin importancia para las primeras pruebas.
 - **Problema conocido:** al encender una VM con un estado guardado grande, el panel cancela el comando a los 90 s y lo muestra como «error» **sin comprobar el estado real** en VirtualBox. Es probable que la VM sí haya arrancado.
 - Al reiniciar el servidor se pierden los contadores de las alertas «sostenidas» de CPU y memoria; la hora desde la que está activa cada alerta se guarda pero aún no se muestra.
 - Pausar o guardar el estado **no** genera alertas falsas: los servicios de una VM detenida se muestran «sin comprobar», con el motivo.

@@ -199,7 +199,7 @@ python -m unittest discover -s tests
 Dicho con honestidad:
 
 - **Probado con VirtualBox real** (según el registro de auditoría): lectura de estados, encender, pausar y guardar estado. **Reanudar y apagar** solo se probaron en simulación.
-- **Sin probar contra un dominio real:** las acciones de Active Directory, WinRM y SSH están implementadas y cubiertas con simulación, pero faltan credenciales y una cuenta de laboratorio sin importancia para la primera prueba. Úsalas primero con una cuenta sin importancia.
+- **Active Directory probado en parte (lab.local, 27/11/2026):** conexión, búsqueda, detalle, y deshabilitar y habilitar una cuenta de laboratorio. Desbloquear y restablecer contraseña aún no se han probado. WinRM y SSH siguen sin probar en real. Usa una cuenta de laboratorio sin importancia para las primeras pruebas.
 - **Problema conocido:** al encender una VM con un estado guardado grande, el panel cancela el comando a los 90 s y lo muestra como «error» **sin comprobar el estado real** en VirtualBox. Es probable que la VM sí haya arrancado.
 - Al reiniciar el servidor se pierden los contadores de las alertas «sostenidas» de CPU y memoria; la hora desde la que está activa cada alerta se guarda pero aún no se muestra.
 - Pausar o guardar el estado **no** genera alertas falsas: los servicios de una VM detenida se muestran «sin comprobar», con el motivo.

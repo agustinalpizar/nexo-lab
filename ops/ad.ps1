@@ -80,7 +80,8 @@ function Read-AdItem([string]$dn) {
   $one = { param($n) if ($p[$n].Count) { $p[$n][0] } else { $null } }
   $classes = @($p['objectclass'])
   $kind = if ($classes -contains 'computer') { 'computer' } elseif ($classes -contains 'group') { 'group' } elseif ($classes -contains 'user') { 'user' } else { 'other' }
-  $sid = if (& $one 'objectsid') { New-Object Security.Principal.SecurityIdentifier((& $one 'objectsid'), 0) } else { $null }
+  # El bloque $one enumera los byte[]: sin la conversión llega Object[] y el constructor falla.
+  $sid = if (& $one 'objectsid') { New-Object Security.Principal.SecurityIdentifier([byte[]](& $one 'objectsid'), 0) } else { $null }
   $item = [ordered]@{
     sam = [string](& $one 'samaccountname'); name = [string]$(if (& $one 'displayname') { & $one 'displayname' } else { & $one 'cn' })
     kind = $kind; dn = [string](& $one 'distinguishedname'); description = [string](& $one 'description')
@@ -147,7 +148,11 @@ function Modify([string]$dn, [string]$attr, $value) {
     $mod.Name = $attr
     $mod.Operation = [DirectoryServices.Protocols.DirectoryAttributeOperation]::Replace
     if ($value -is [byte[]]) { [void]$mod.Add([byte[]]$value) } else { [void]$mod.Add([string]$value) }
-    [void]$conn.SendRequest((New-Object DirectoryServices.Protocols.ModifyRequest($dn, [DirectoryServices.Protocols.DirectoryAttributeModification[]]@($mod))))
+    # $mod es una colección: dentro de @() PowerShell la desarma en sus valores. Se añade entera.
+    $cambio = New-Object DirectoryServices.Protocols.ModifyRequest
+    $cambio.DistinguishedName = $dn
+    [void]$cambio.Modifications.Add($mod)
+    [void]$conn.SendRequest($cambio)
   } catch {
     $m = $_.Exception.Message
     if ($m -match 'access|acceso|insufficient') { Fail "La cuenta delegada no tiene permiso para cambiar «$attr» en esta cuenta. ($m)" }

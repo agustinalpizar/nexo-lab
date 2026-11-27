@@ -160,17 +160,17 @@ La sección **Control** es la única parte del panel que cambia algo. Está sepa
 - **Verificación.** El panel muestra el progreso y vuelve a consultar VirtualBox hasta confirmar el estado final.
 - **Botones desactivados.** Si una acción no corresponde al estado de la VM, su botón está desactivado e indica el motivo.
 
-### Active Directory en DC01 (requiere configuración)
+### Active Directory en Active Directory/SRV01 (dominio lab.local)
 
 **Qué hace el panel.**
 - **Consulta:** usuarios, grupos y equipos, buscando por nombre o cuenta. Muestra si la cuenta está habilitada o bloqueada, el estado de la contraseña, el último inicio de sesión y sus grupos.
 - **Cambios** (desbloquear, habilitar, deshabilitar o restablecer con contraseña temporal): se confirman una a una.
-- **Si DC01 no responde:** si está apagado o la consulta falla, lo dice claramente.
-- **Conexión:** usa LDAP **firmado y cifrado** (no hace falta RSAT en tu PC).
+- **Si el controlador no responde:** si está apagado o la consulta falla, lo dice claramente.
+- **Conexión:** usa LDAP **firmado y cifrado** (no hace falta RSAT en tu PC). El panel se conecta a `127.0.0.1` (reenvío NAT de VirtualBox hacia SRV01).
 
-**Por qué está desactivado ahora.** No existe la credencial `NexoLab:AD`. Para activarlo:
+**Configuración ya aplicada (27/11/2026).** Credencial `NexoLab:AD`, cuenta `nexo-helpdesk` y OU permitida `OU=Usuarios,OU=Lab,DC=lab,DC=local`. Para rehacerla en otro equipo:
 
-1. **Cuenta delegada.** En DC01, crea una cuenta de servicio (por ejemplo `nexo-helpdesk`). Delega solo sobre la OU de tus usuarios de laboratorio (asistente *Delegar control* en «Usuarios y equipos de Active Directory»). Permisos:
+1. **Cuenta delegada.** En SRV01, crea una cuenta de servicio (por ejemplo `nexo-helpdesk`). Delega solo sobre la OU de tus usuarios de laboratorio (asistente *Delegar control* en «Usuarios y equipos de Active Directory»). Permisos:
    - «Restablecer contraseña»;
    - leer y escribir `lockoutTime`;
    - leer y escribir `userAccountControl`;
@@ -201,7 +201,7 @@ cmdkey /generic:NexoLab:AD /user:LAB\nexo-helpdesk /pass
 - **Almacenamiento:** no se guarda ni se registra.
 - **Al entregarla:** cópiala y entrégala por un canal seguro.
 
-> **No probado contra DC01 real.** Durante el desarrollo no se cambió Active Directory. La lógica se probó en modo simulación y con pruebas automáticas. La primera vez, prueba con una cuenta de laboratorio sin importancia.
+> **Probado contra lab.local (27/11/2026):** conexión, búsqueda, detalle de cuenta, y deshabilitar y habilitar una cuenta de laboratorio. **Sin probar aún:** desbloquear y restablecer contraseña. Úsalas primero con una cuenta sin importancia.
 
 ### Correcciones de servicios (requieren configuración)
 

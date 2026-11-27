@@ -38,6 +38,24 @@
         }
       ]
     },
+    "Active Directory/SRV01": {
+      "grupo": "Active Directory",
+      "etiquetas": [
+        "Active Directory",
+        "Servidor"
+      ],
+      "acceso": {
+        "metodo": "Consola de VirtualBox o escritorio remoto",
+        "nota": "Cuentas de dominio: ver la guía de Active Directory"
+      }
+    },
+    "CLI01": {
+      "grupo": "Active Directory",
+      "etiquetas": [
+        "Cliente",
+        "Active Directory"
+      ]
+    },
     "PC01": {
       "grupo": "Windows",
       "etiquetas": [
@@ -102,12 +120,23 @@
         }
       ]
     },
+    "kali-linux-2026.3-virtualbox-amd64": {
+      "grupo": "Práctica",
+      "etiquetas": [
+        "Pentest",
+        "Linux"
+      ]
+    },
     "SecSrv01": {
-      "grupo": "Seguridad",
+      "grupo": "Práctica",
       "etiquetas": [
         "Servidor",
         "Linux"
       ],
+      "acceso": {
+        "metodo": "SSH con llave desde Kali (sin contraseña)",
+        "nota": "La contraseña solo se escribe en la consola de la VM"
+      },
       "servicios": [
         {
           "nombre": "SSH",

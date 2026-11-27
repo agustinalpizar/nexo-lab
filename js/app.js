@@ -89,7 +89,8 @@
   const IP_ORIGIN = {
     guest: 'Informada por la propia VM (Guest Additions)',
     dhcp: 'Concesión del DHCP de VirtualBox (la VM no tiene Guest Additions completas)',
-    arp: 'Tabla ARP de este equipo (puede estar desactualizada)'
+    arp: 'Tabla ARP de este equipo (puede estar desactualizada)',
+    fijada: 'Fijada en servicios.json («ip»): el panel la usa tal cual'
   };
   // Tipo de alerta: etiqueta breve, icono y color coherentes en todo el panel.
   // sev: severidad visible en la interfaz (crítica: un servicio no está disponible; advertencia: requiere revisión).
@@ -177,6 +178,7 @@
         since: v.since ? new Date(v.since.replace(/(\.\d{3})\d*$/, '$1') + 'Z') : null,
         platform: 'VirtualBox ' + vboxVer(d.vboxVersion), vcpu: v.vcpu, ramGB: v.ramMB / 1024, cpu: null, mem: null, disk: null,
         nics: v.nics, services: (v.services || []).map(svcFromApi), group: v.group, tags: v.tags || [], booting: v.booting,
+        acceso: v.acceso || null,
         checkedIp: v.checkedIp,
         note: group === 'alert' ? 'Se cerró de forma inesperada o no responde' : null
       });
@@ -220,7 +222,15 @@
     let ok = false;
     try {
       if (location.protocol === 'file:') throw new Error('abierto como archivo: inicia el panel con iniciar.bat');
-      const r = await fetch('/api/estado' + (force ? '?forzar=1' : ''), { cache: 'no-store' });
+      // Con tiempo límite: si el servidor tarda demasiado, el panel avisa en lugar de quedarse con datos viejos sin decirlo.
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 25000);
+      let r;
+      try {
+        r = await fetch('/api/estado' + (force ? '?forzar=1' : ''), { cache: 'no-store', signal: ctl.signal });
+      } catch (e) {
+        throw new Error(e.name === 'AbortError' ? 'VirtualBox tardó más de 25 s en responder' : e.message);
+      } finally { clearTimeout(timer); }
       if (!(r.headers.get('content-type') || '').includes('json')) {
         throw new Error('el servidor abierto no es server.py; cierra la ventana anterior de iniciar.bat y vuelve a abrirlo');
       }
@@ -791,6 +801,7 @@
         groupRow('Tipo', m.kind === 'host' ? 'Equipo físico (anfitrión)' : 'Máquina virtual'),
         m.group && groupRow('Grupo', m.group),
         m.tags.length > 0 && groupRow('Etiquetas', m.tags.join(', ')),
+        m.acceso && groupRow('Acceso', [m.acceso.usuario && `Usuario ${m.acceso.usuario}`, m.acceso.metodo, m.acceso.nota].filter(Boolean).join(' · ') + ' (la contraseña no se guarda en el panel)'),
         m.stateRaw && groupRow('Estado en VirtualBox', h('span', null, m.stateLabel, ' ', h('span', { class: 'mono raw' }, '(' + m.stateRaw + ')'))),
         m.since && groupRow('En este estado desde', `${fmtFull.format(m.since)} (${ago(m.since)})`),
         groupRow(m.kind === 'host' ? 'Función' : 'Plataforma', m.platform),
@@ -983,6 +994,56 @@
     og.className = 'overall ' + (al ? 's-alert' : on ? 's-running' : 's-idle');
     og.replaceChildren(icon(al ? 'warn' : on ? 'check' : 'pause'),
       al ? `${al} ${al === 1 ? 'alerta' : 'alertas'} de salud` : on ? `${on} en ejecución, sin alertas` : 'Ninguna máquina virtual en ejecución');
+  }
+
+  // Home Lab: las VM por grupo, con su estado y hacia dónde llegan según sus adaptadores.
+  // Solo describe la configuración de VirtualBox: no comprueba que la red esté realmente aislada.
+  function netReach(m) {
+    if (!isLive()) return ['hl-none', 'Red no disponible en demo'];
+    const types = m.nics.map((n) => n.type);
+    if (types.includes('bridged')) return ['hl-home', 'En tu red de casa (puente)'];
+    if (types.includes('nat') || types.includes('natnetwork')) return ['hl-out', 'Sale a internet (NAT)'];
+    if (types.some((t) => t === 'hostonly' || t === 'hostonlynet')) return ['hl-host', 'Sin NAT ni puente · solo anfitrión'];
+    const inner = m.nics.find((n) => n.type === 'intnet');
+    if (inner) return ['hl-in', 'Solo red interna ' + inner.target];
+    return ['hl-none', types.length ? 'Otro tipo de red' : 'Sin adaptadores de red'];
+  }
+
+  function renderHomeLab() {
+    const box = $('homelab');
+    const vms = state.machines.filter((m) => m.kind === 'vm');
+    if (state.source === 'loading' || !vms.length) { box.replaceChildren(); return; }
+    const groups = new Map();
+    for (const m of vms) {
+      const g = m.group || 'Sin grupo';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+    }
+    const on = (list) => list.filter((m) => m.state === 'running').length;
+    // Primero los grupos con algo encendido; «Sin grupo» siempre al final.
+    const sorted = [...groups].sort(([a, la], [b, lb]) =>
+      (a === 'Sin grupo') - (b === 'Sin grupo') || on(lb) - on(la) || a.localeCompare(b, 'es'));
+    const reach = vms.map((m) => netReach(m)[0]);
+    const n = (cls) => reach.filter((c) => c === cls).length;
+    box.replaceChildren(
+      h('div', { class: 'section-head' },
+        h('h2', null, 'Máquinas por grupo'),
+        h('p', { class: 'hint' }, isLive()
+          ? `${on(vms)} de ${vms.length} VM encendidas · según sus adaptadores: ${n('hl-home')} en tu red de casa, ${n('hl-out')} con salida por NAT`
+          : 'Datos de ejemplo')),
+      h('div', { class: 'hl-grid' }, sorted.map(([name, list]) =>
+        h('article', { class: 'hl-group' },
+          h('header', null, h('h3', null, name), h('span', { class: 'hl-count' }, `${on(list)} de ${list.length} encendidas`)),
+          h('ul', null, list.map((m) => {
+            const [cls, text] = netReach(m);
+            return h('li', null,
+              h('button', { type: 'button', class: 'hl-vm', 'data-open': m.id, 'aria-haspopup': 'dialog' },
+                h('span', { class: 'hl-name', translate: 'no' }, m.name), pill(m),
+                h('span', { class: 'hl-net ' + cls }, text)));
+          })),
+          h('footer', null,
+            h('a', { class: 'btn', href: '#control' }, name === 'Active Directory' ? 'Cuentas de AD y control' : 'Ir a Control'))))),
+      h('p', { class: 'g-foot' }, 'Antes de usar una máquina vulnerable, revisa que no esté en puente ni con NAT. La etiqueta describe la configuración de VirtualBox, no prueba el aislamiento.'));
   }
 
   function renderHero() {
@@ -1319,7 +1380,7 @@
 
   function render() {
     state.docs.clear();   // los botones «Documentar» se vuelven a crear en cada redibujado
-    renderSource(); renderSummary(); renderHero(); renderAlerts(); fillHistMachines(); renderFilters(); renderList(); renderNetworks(); renderActivity();
+    renderSource(); renderSummary(); renderHero(); renderHomeLab(); renderAlerts(); fillHistMachines(); renderFilters(); renderList(); renderNetworks(); renderActivity();
     if (state.open && byId(state.open)) openDetail(state.open);
     else if (state.open && state.source !== 'loading') { if (sheet.open) sheet.close(); else { state.open = null; syncUrl(); } }
     if (exportDlg.open) updatePreview();

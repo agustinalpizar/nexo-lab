@@ -29,6 +29,7 @@ Uso:  python server.py [puerto]      (por defecto 8770)
 import ctypes
 import functools
 import http.server
+import ipaddress
 import json
 import os
 import platform
@@ -42,7 +43,7 @@ import time
 from datetime import datetime, timezone
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8770
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))   # empaquetado (app): junto al .exe
 CACHE_SECONDS = 3
 
 
@@ -321,6 +322,18 @@ def parse_since(text):
         return None
 
 
+ACCESO_CAMPOS = ("usuario", "metodo", "nota")
+
+
+def ficha_acceso(bruto):
+    """Ficha de acceso de una VM (servicios.json → maquinas → acceso). Solo deja pasar usuario, método y nota,
+    con longitud limitada. Cualquier otra clave (una contraseña, por ejemplo) se descarta y nunca llega al panel."""
+    if not isinstance(bruto, dict):
+        return None
+    ficha = {k: str(bruto[k])[:120] for k in ACCESO_CAMPOS if bruto.get(k)}
+    return ficha or None
+
+
 def check_services(vms, cfg):
     from concurrent.futures import ThreadPoolExecutor
     aj, local, now = cfg["ajustes"], local_ipv4s(), datetime.now(timezone.utc)
@@ -329,9 +342,16 @@ def check_services(vms, cfg):
         conf = cfg["maquinas"].get(vm["name"], {})
         vm["group"] = conf.get("grupo")
         vm["tags"] = conf.get("etiquetas", [])
+        vm["acceso"] = ficha_acceso(conf.get("acceso"))
         since = parse_since(vm.get("since"))
         vm["booting"] = bool(vm["state"] == "running" and since and (now - since).total_seconds() < aj["graciaArranqueSegundos"])
-        targets = reachable_ips(vm, local) if vm["state"] == "running" else []
+        # IP fijada en servicios.json (campo «ip»): si existe, se usa tal cual y no depende de DHCP ni de la red.
+        fijada = conf.get("ip")
+        if fijada and vm["state"] == "running":
+            targets = [fijada]
+            vm["ipsHost"] = [{"ip": fijada, "origin": "fijada"}] + [x for x in vm["ipsHost"] if x["ip"] != fijada]
+        else:
+            targets = reachable_ips(vm, local) if vm["state"] == "running" else []
         vm["checkedIp"] = targets[0] if targets else None
         vm["services"] = []
         for s in conf.get("servicios", []):
@@ -357,13 +377,52 @@ def check_services(vms, cfg):
 
 
 _high_since = {}  # "mem"/"cpu" -> desde cuándo el equipo supera el umbral (para avisar solo si se sostiene)
+_high_loaded = False
+_high_lock = threading.Lock()
+
+
+def _high_file():
+    return os.path.join(DATA_DIR, "alertas-sostenidas.json")
+
+
+def _load_high():
+    """Recupera el «desde» de las alertas sostenidas guardado antes de reiniciar el servidor, para que el
+    tiempo de CPU/memoria alta no se reinicie cada vez que se abre Nexo Lab."""
+    global _high_loaded
+    if _high_loaded:
+        return
+    _high_loaded = True
+    try:
+        with open(_high_file(), encoding="utf-8") as f:
+            for kind, iso in json.load(f).items():
+                if kind in ("mem", "cpu"):
+                    _high_since[kind] = datetime.fromisoformat(iso)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _save_high():
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = _high_file() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({k: v.isoformat() for k, v in _high_since.items()}, f)
+        os.replace(tmp, _high_file())
+    except OSError:
+        pass  # si no se puede guardar, el contador sigue en memoria
 
 
 def sustained(kind, value, threshold, minutes, now):
-    if value is None or value < threshold:
-        _high_since.pop(kind, None)
-        return None
-    start = _high_since.setdefault(kind, now)
+    with _high_lock:
+        _load_high()
+        if value is None or value < threshold:
+            if _high_since.pop(kind, None) is not None:
+                _save_high()
+            return None
+        if kind not in _high_since:
+            _high_since[kind] = now
+            _save_high()
+        start = _high_since[kind]
     return start if (now - start).total_seconds() >= minutes * 60 else None
 
 
@@ -911,6 +970,14 @@ def validate_config(new):
             svcs.append(entry)
         if svcs:
             item["servicios"] = svcs[:20]
+        acceso = ficha_acceso(conf.get("acceso"))
+        if acceso:
+            item["acceso"] = acceso
+        if str(conf.get("ip") or "").strip():
+            try:
+                item["ip"] = str(ipaddress.IPv4Address(str(conf["ip"]).strip()))
+            except ValueError:
+                raise ValueError(f"{name}: «ip» debe ser una dirección IPv4 válida (por ejemplo 192.168.56.20).")
         machines[name.strip()] = item
     return {"ajustes": out_aj, "maquinas": machines}
 
@@ -1196,9 +1263,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().log_message(fmt, *args)
 
 
+def make_server():
+    """Crea el servidor HTTP local (sin arrancarlo). Lo usan `python server.py` y la aplicación de escritorio (app.py)."""
+    return http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Handler, directory=ROOT))
+
+
 if __name__ == "__main__":
-    handler = functools.partial(Handler, directory=ROOT)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as srv:
+    with make_server() as srv:
         print(f"Nexo Lab en http://127.0.0.1:{PORT}/index.html  (Ctrl+C para detener)")
         print("Control:", "SIMULACIÓN (no se ejecuta nada)" if control.SIMULATE else
               "acciones habilitadas solo tras confirmación en el panel; registro en " + rel(control.audit_path()))

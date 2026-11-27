@@ -27,11 +27,12 @@ import secrets
 import shutil
 import string
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))   # empaquetado (app): junto al .exe
 CONTROL_PATH = os.environ.get("NEXO_CONTROL") or os.path.join(ROOT, "control.json")  # NEXO_CONTROL: solo para pruebas
 OPS_DIR = os.path.join(ROOT, "ops")
 SIMULATE = os.environ.get("NEXO_SIMULAR") == "1"
@@ -134,6 +135,34 @@ def run(args, payload=None, timeout=60):
     except OSError as exc:
         raise ActionError(f"No se pudo ejecutar {os.path.basename(args[0])}: {exc.strerror or exc}")
     return out.returncode, out.stdout, out.stderr
+
+
+def start_vm_process(args, job, wait=20):
+    """Lanza «VBoxManage startvm». Restaurar un estado guardado grande puede tardar más de 20 s; en ese caso
+    NO se cancela el proceso (matarlo dejaría la VM a medias): sigue en segundo plano y el panel espera el
+    estado real en VirtualBox. Un error del arranque se anota en los pasos del trabajo."""
+    try:
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+    except OSError as exc:
+        raise ActionError(f"No se pudo ejecutar VBoxManage: {exc.strerror or exc}")
+
+    def watch():
+        _, err = proc.communicate()
+        if proc.returncode != 0:
+            job["pasos"].append({"t": datetime.now(timezone.utc).isoformat(),
+                                 "texto": "VirtualBox devolvió un error al encender: " + (err or "").strip()[:300]})
+
+    try:
+        proc.wait(timeout=wait)
+        if proc.returncode != 0:
+            _, err = proc.communicate()
+            raise ActionError("VirtualBox no pudo encenderla: " + ((err or "").strip()[:400] or f"código {proc.returncode}"))
+        return True
+    except subprocess.TimeoutExpired:
+        threading.Thread(target=watch, daemon=True).start()
+        _step(job, "VirtualBox sigue cargando la VM (estado guardado grande). Esperando su estado real…")
+        return False
 
 
 def run_ps(script, payload, timeout=60):
@@ -582,7 +611,7 @@ def plan(action_id, target, params, origin="panel", motivo=None):
             if action_id == "vm.start":
                 info.update(operacion=f"VBoxManage startvm \"{name}\" --type {p['modo']}",
                             efecto=f"VirtualBox arrancará {name}" + (" sin ventana (en segundo plano)." if p["modo"] == "headless" else " en una ventana."),
-                            verificacion="El panel consultará VirtualBox cada 2 s (hasta 90 s) hasta ver el estado «running».")
+                            verificacion="El panel consultará VirtualBox cada 2 s (hasta 5 min) hasta ver el estado «running».")
             elif action_id == "vm.pause":
                 info.update(operacion=f"VBoxManage controlvm \"{name}\" pause",
                             efecto=f"{name} queda congelada en memoria: no ejecuta nada ni responde a la red hasta que la reanudes. No se apaga ni se pierde su estado.",
@@ -713,10 +742,8 @@ def _run_job(job, info, key, base):
             if SIMULATE:
                 _sim_vms[uuid] = ("starting", time.time() + 4, "running")
             else:
-                code, out, err = run([_vbox_path(), "startvm", uuid, "--type", info["parametros"]["modo"]], timeout=90)
-                if code != 0:
-                    raise ActionError("VirtualBox no pudo encenderla: " + (err.strip()[:400] or f"código {code}"))
-            _wait_state(job, uuid, name, "running", 90, 2, base)
+                start_vm_process([_vbox_path(), "startvm", uuid, "--type", info["parametros"]["modo"]], job)
+            _wait_state(job, uuid, name, "running", 300, 2, base)
         elif a == "vm.shutdown":
             _step(job, f"Enviando la señal de apagado (ACPI) a {name}…")
             if SIMULATE:
@@ -805,8 +832,10 @@ def _wait_state(job, uuid, name, want, limit, every, base):
     _recheck(uuid)
     st = vbox_state(uuid)
     msg = (f"Pasados {limit} s, {name} sigue en «{st}». " +
-           ("El sistema invitado puede haber ignorado el apagado (sesión bloqueada, cambios sin guardar o sin soporte ACPI). "
-            "No se forzó el apagado; revísalo dentro de la VM." if want == "poweroff" else "Revisa la ventana de la VM en VirtualBox."))
+           ("La señal de apagado llegó a VirtualBox, pero el sistema invitado no se apagó. Causas comunes: sesión abierta "
+            "con un aviso pendiente, cambios sin guardar o un instalador en curso. No se forzó el apagado (eso podría dañar la VM). "
+            "Siguiente paso: apágala desde dentro del sistema (Windows Server: Inicio > Apagar; Linux: sudo poweroff). "
+            "Si nada funciona, usa «Guardar estado» en vez de apagar." if want == "poweroff" else "Revisa la ventana de la VM en VirtualBox."))
     _finish(job, "sin_confirmar", msg, base)
 
 
